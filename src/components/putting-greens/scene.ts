@@ -54,6 +54,8 @@ const PALETTE = {
 /** A tree: where it stands (three.js x, z), its height range and reach. */
 type Tree = { x: number; z: number; foot: number; top: number; r: number }
 
+export type SlopeStyle = 'arrows' | 'contours'
+
 export interface SceneEvents {
 	/** The player struck a putt, or a chip from off the green. */
 	onStroke(chip: boolean): void
@@ -128,6 +130,7 @@ export class GreenScene {
 	private frameScratch = { cam: new THREE.PerspectiveCamera(), top: new THREE.Vector3(), ball: new THREE.Vector3(), v: new THREE.Vector3() }
 	private top = false
 	private showSlope = false
+	private slopeStyle: SlopeStyle = 'contours'
 	private raf = 0
 	private last = 0
 	private acc = 0
@@ -153,7 +156,7 @@ export class GreenScene {
 		this.buildSky()
 		this.scene.add(this.holeGroup)
 
-		// Drawn last, over the aim strip and slope arrows. Their polygon offset
+		// Drawn last, over the aim strip and slope view. Their polygon offset
 		// lifts them in front of the ball at low camera angles. `transparent`
 		// puts the ball in the pass after the aim strip; it stays fully opaque.
 		const ballMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, bumpMap: dimples(), bumpScale: 0.6, transparent: true })
@@ -630,7 +633,7 @@ export class GreenScene {
 		this.flag.position.set(0.02, 1.95, 0)
 		this.flag.castShadow = true
 		this.cup.add(this.flag)
-		// After the slope arrows (renderOrder 1), so the hole and pin show over them.
+		// After the slope view (renderOrder 1), so the hole and pin show over them.
 		this.cup.renderOrder = 2
 		this.holeGroup.add(this.cup)
 	}
@@ -824,7 +827,13 @@ export class GreenScene {
 		this.frameAddress(false)
 	}
 
-	setSlope(on: boolean) {
+	/**
+	 * Show or hide the slope: fall-line arrows or contour lines. Does nothing
+	 * when that view is already up.
+	 */
+	setSlope(on: boolean, style: SlopeStyle = this.slopeStyle) {
+		if (on === this.showSlope && style === this.slopeStyle && (this.slopeLines != null) === on) return
+		this.slopeStyle = style
 		this.showSlope = on
 		if (this.slopeLines) {
 			this.holeGroup.remove(this.slopeLines)
@@ -833,58 +842,10 @@ export class GreenScene {
 			this.slopeLines = null
 		}
 		if (on) {
-			// Fall-line arrows on the green: solid flat shapes with a dark edge,
-			// longer and warmer where it's steeper.
 			const pts: number[] = []
 			const cols: number[] = []
-			const dark = new THREE.Color('#0b1a08')
-			const b = bounds(this.hole.outline)
-			const c = new THREE.Color()
-			for (let x = b.x0; x <= b.x1; x += 1.6)
-				for (let y = b.y0; y <= b.y1; y += 1.6) {
-					if (signedDist([x, y], this.hole.outline) > -0.3) continue
-					const [gx, gy] = slope(this.surface, x, y)
-					const m = Math.hypot(gx, gy)
-					if (m < 0.002) continue
-					const ux = -gx / m
-					const uy = -gy / m
-					const len = THREE.MathUtils.clamp(m * 35, 0.5, 1.2)
-					const ex = x + ux * len
-					const ey = y + uy * len
-					c.setHSL(THREE.MathUtils.clamp(0.55 - m * 6, 0, 0.55), 0.95, 0.6)
-					// Side vector, then the arrow as a shaft quad plus a head triangle.
-					const sx = -uy
-					const sy = ux
-					const arrow = (grow: number, lift: number, col: THREE.Color) => {
-						const w = 0.045 + grow
-						const hw = 0.16 + grow * 1.6
-						const head = 0.28 + grow * 1.6
-						const bx = x - ux * grow
-						const by = y - uy * grow
-						const nx = ex - ux * head + ux * grow * 0.5
-						const ny = ey - uy * head + uy * grow * 0.5
-						const tx = ex + ux * grow * 1.6
-						const ty = ey + uy * grow * 1.6
-						const v = (px: number, py: number) => {
-							pts.push(px, this.surface.height(px, py) + 0.03 + lift, -py)
-							cols.push(col.r, col.g, col.b)
-						}
-						const tri = (a: Pt, b: Pt, d: Pt) => {
-							v(...a)
-							v(...b)
-							v(...d)
-						}
-						const p1: Pt = [bx + sx * w, by + sy * w]
-						const p2: Pt = [bx - sx * w, by - sy * w]
-						const p3: Pt = [nx + sx * w, ny + sy * w]
-						const p4: Pt = [nx - sx * w, ny - sy * w]
-						tri(p1, p2, p3)
-						tri(p2, p4, p3)
-						tri([nx + sx * hw, ny + sy * hw], [nx - sx * hw, ny - sy * hw], [tx, ty])
-					}
-					arrow(0.025, 0, dark) // outline
-					arrow(0, 0.004, c)
-				}
+			if (style === 'arrows') this.arrows(pts, cols)
+			else this.contours(pts, cols)
 			const geo = new THREE.BufferGeometry()
 			geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
 			geo.setAttribute('color', new THREE.Float32BufferAttribute(cols, 3))
@@ -895,7 +856,7 @@ export class GreenScene {
 					fog: false,
 					toneMapped: false,
 					side: THREE.DoubleSide,
-					// No depth write, so the ball (drawn last) shows over the arrows.
+					// No depth write, so the ball (drawn last) shows over the slope.
 					depthWrite: false,
 					polygonOffset: true,
 					polygonOffsetFactor: -3,
@@ -906,6 +867,253 @@ export class GreenScene {
 			this.holeGroup.add(this.slopeLines)
 		}
 		this.wake()
+	}
+
+	/** Fall-line arrows on the green, for reading a putt. */
+	private arrows(pts: number[], cols: number[]) {
+		// Solid flat shapes with a dark edge, longer and warmer where it's steeper.
+		const dark = new THREE.Color('#0b1a08')
+		const b = bounds(this.hole.outline)
+		const c = new THREE.Color()
+		for (let x = b.x0; x <= b.x1; x += 1.6)
+			for (let y = b.y0; y <= b.y1; y += 1.6) {
+				if (signedDist([x, y], this.hole.outline) > -0.3) continue
+				const [gx, gy] = slope(this.surface, x, y)
+				const m = Math.hypot(gx, gy)
+				if (m < 0.002) continue
+				const ux = -gx / m
+				const uy = -gy / m
+				const len = THREE.MathUtils.clamp(m * 35, 0.5, 1.2)
+				const ex = x + ux * len
+				const ey = y + uy * len
+				c.setHSL(THREE.MathUtils.clamp(0.55 - m * 6, 0, 0.55), 0.95, 0.6)
+				// Side vector, then the arrow as a shaft quad plus a head triangle.
+				const sx = -uy
+				const sy = ux
+				const arrow = (grow: number, lift: number, col: THREE.Color) => {
+					const w = 0.045 + grow
+					const hw = 0.16 + grow * 1.6
+					const head = 0.28 + grow * 1.6
+					const bx = x - ux * grow
+					const by = y - uy * grow
+					const nx = ex - ux * head + ux * grow * 0.5
+					const ny = ey - uy * head + uy * grow * 0.5
+					const tx = ex + ux * grow * 1.6
+					const ty = ey + uy * grow * 1.6
+					const v = (px: number, py: number) => {
+						pts.push(px, this.surface.height(px, py) + 0.03 + lift, -py)
+						cols.push(col.r, col.g, col.b)
+					}
+					const tri = (a: Pt, b: Pt, d: Pt) => {
+						v(...a)
+						v(...b)
+						v(...d)
+					}
+					const p1: Pt = [bx + sx * w, by + sy * w]
+					const p2: Pt = [bx - sx * w, by - sy * w]
+					const p3: Pt = [nx + sx * w, ny + sy * w]
+					const p4: Pt = [nx - sx * w, ny - sy * w]
+					tri(p1, p2, p3)
+					tri(p2, p4, p3)
+					tri([nx + sx * hw, ny + sy * hw], [nx - sx * hw, ny - sy * hw], [tx, ty])
+				}
+				arrow(0.025, 0, dark) // outline
+				arrow(0, 0.004, c)
+			}
+	}
+
+	/** Contour lines over the green, for a pitch or a putt. */
+	private contours(pts: number[], cols: number[]) {
+		// Like a topographic map: each line joins points at one
+		// height, coloured from cool (low) to warm (high). Close lines are steep.
+		const b = bounds(this.hole.outline)
+		// The grid runs past the green so the blur below has ground to work with at the edge.
+		const pad = 2
+		const step = 0.25
+		const nx = Math.ceil((b.x1 - b.x0 + pad * 2) / step) + 1
+		const ny = Math.ceil((b.y1 - b.y0 + pad * 2) / step) + 1
+		const gx = (i: number) => b.x0 - pad + i * step
+		const gy = (j: number) => b.y0 - pad + j * step
+		const h = new Float32Array(nx * ny)
+		let lo = Infinity
+		let hi = -Infinity
+		for (let j = 0; j < ny; j++)
+			for (let i = 0; i < nx; i++) {
+				const v = this.surface.height(gx(i), gy(j))
+				h[j * nx + i] = v
+				if (signedDist([gx(i), gy(j)], this.hole.outline) < 0) {
+					lo = Math.min(lo, v)
+					hi = Math.max(hi, v)
+				}
+			}
+		// The survey is a 1 m grid blended in straight lines, so traced lines
+		// kink at every grid edge. Two box blurs about 1.5 m wide round them off.
+		// The lines are for reading the green: the ball still rolls on the real heights.
+		const R = 3
+		const tmp = new Float32Array(h.length)
+		for (let pass = 0; pass < 2; pass++)
+			for (const [src, dst, along] of [
+				[h, tmp, 1],
+				[tmp, h, nx],
+			] as const)
+				for (let j = 0; j < ny; j++)
+					for (let i = 0; i < nx; i++) {
+						const at = along === 1 ? i : j
+						const len = along === 1 ? nx : ny
+						let sum = 0
+						for (let k = -R; k <= R; k++) sum += src[j * nx + i + (THREE.MathUtils.clamp(at + k, 0, len - 1) - at) * along]
+						dst[j * nx + i] = sum / (R * 2 + 1)
+					}
+		// About a dozen lines over the green, at least 2 cm of height apart.
+		const gap = Math.max(0.02, (hi - lo) / 12)
+
+		// Marching squares: where level k crosses a cell's edges, join the crossings.
+		// ponytail: saddle cells pair crossings in edge order, fine at 25 cm cells.
+		const segs = new Map<number, [Pt, Pt][]>()
+		for (let j = 0; j < ny - 1; j++)
+			for (let i = 0; i < nx - 1; i++) {
+				const x0 = gx(i)
+				const y0 = gy(j)
+				const corner: [number, number, number][] = [
+					[x0, y0, h[j * nx + i]],
+					[x0 + step, y0, h[j * nx + i + 1]],
+					[x0 + step, y0 + step, h[(j + 1) * nx + i + 1]],
+					[x0, y0 + step, h[(j + 1) * nx + i]],
+				]
+				const cmin = Math.min(...corner.map((q) => q[2]))
+				const cmax = Math.max(...corner.map((q) => q[2]))
+				for (let k = Math.ceil(cmin / gap); k * gap < cmax; k++) {
+					const level = k * gap
+					const hits: Pt[] = []
+					for (let e = 0; e < 4; e++) {
+						const [ax, ay, ah] = corner[e]
+						const [bx, by, bh] = corner[(e + 1) % 4]
+						if (ah < level !== bh < level) {
+							const t = (level - ah) / (bh - ah)
+							hits.push([ax + (bx - ax) * t, ay + (by - ay) * t])
+						}
+					}
+					let list = segs.get(k)
+					if (!list) segs.set(k, (list = []))
+					if (hits.length >= 2) list.push([hits[0], hits[1]])
+					if (hits.length === 4) list.push([hits[2], hits[3]])
+				}
+			}
+
+		const c = new THREE.Color()
+		const dark = new THREE.Color('#0b1a08')
+		// The dark edges go in pts first and the colours after, so no edge
+		// draws over a neighbouring line's colour.
+		const top: number[] = []
+		const topCols: number[] = []
+		/** A flat strip along a line, `w` each side, its ends pushed out by `ext`. */
+		const strip = (p: Pt[], w: number, ext: number, lift: number, col: THREE.Color, into: number[], intoCols: number[]) => {
+			const n = p.length
+			const tangent = (i: number) => {
+				const a = p[Math.max(0, i - 1)]
+				const d = p[Math.min(n - 1, i + 1)]
+				const l = Math.hypot(d[0] - a[0], d[1] - a[1]) || 1
+				return [(d[0] - a[0]) / l, (d[1] - a[1]) / l]
+			}
+			const side = p.map((q, i) => {
+				const [tx, ty] = tangent(i)
+				const push = i === 0 ? -ext : i === n - 1 ? ext : 0
+				return { x: q[0] + tx * push, y: q[1] + ty * push, sx: -ty * w, sy: tx * w }
+			})
+			const v = (x: number, y: number) => {
+				into.push(x, this.surface.height(x, y) + 0.03 + lift, -y)
+				intoCols.push(col.r, col.g, col.b)
+			}
+			for (let i = 0; i < n - 1; i++) {
+				const a = side[i]
+				const d = side[i + 1]
+				v(a.x + a.sx, a.y + a.sy)
+				v(a.x - a.sx, a.y - a.sy)
+				v(d.x + d.sx, d.y + d.sy)
+				v(a.x - a.sx, a.y - a.sy)
+				v(d.x - d.sx, d.y - d.sy)
+				v(d.x + d.sx, d.y + d.sy)
+			}
+		}
+		/** Chaikin's corner cutting, twice: each corner becomes a curve of short steps. */
+		const round = (p: Pt[], closed: boolean) => {
+			for (let it = 0; it < 2; it++) {
+				const out: Pt[] = closed ? [] : [p[0]]
+				for (let i = 0; i < p.length - 1; i++) {
+					const [ax, ay] = p[i]
+					const [dx, dy] = p[i + 1]
+					out.push([ax * 0.75 + dx * 0.25, ay * 0.75 + dy * 0.25], [ax * 0.25 + dx * 0.75, ay * 0.25 + dy * 0.75])
+				}
+				out.push(closed ? out[0] : p[p.length - 1])
+				p = out
+			}
+			return p
+		}
+		const key = ([x, y]: Pt) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)}`
+
+		for (const [k, list] of segs) {
+			const level = k * gap
+			c.setHSL(THREE.MathUtils.clamp(0.66 * (1 - (level - lo) / (hi - lo || 1)), 0, 0.66), 0.9, 0.55)
+			// Join the cell pieces into whole lines: neighbouring cells share each crossing.
+			const ends = new Map<string, number[]>()
+			list.forEach((sg, i) => {
+				for (const q of sg) {
+					const at = ends.get(key(q))
+					if (at) at.push(i)
+					else ends.set(key(q), [i])
+				}
+			})
+			const used = new Uint8Array(list.length)
+			for (let i = 0; i < list.length; i++) {
+				if (used[i]) continue
+				used[i] = 1
+				const line: Pt[] = [...list[i]]
+				for (const tail of [true, false]) {
+					for (;;) {
+						const end = tail ? line[line.length - 1] : line[0]
+						const next = ends.get(key(end))?.find((s) => !used[s])
+						if (next === undefined) break
+						used[next] = 1
+						const [q, r] = list[next]
+						const far = key(q) === key(end) ? r : q
+						// ponytail: unshift is O(n) per point; lines are a few hundred points.
+						if (tail) line.push(far)
+						else line.unshift(far)
+					}
+				}
+				const smooth = round(line, line.length > 3 && key(line[0]) === key(line[line.length - 1]))
+				// Draw the runs that are on the green and not thinned out.
+				let run: Pt[] = []
+				const flush = () => {
+					if (run.length > 1) {
+						strip(run, 0.085, 0.025, 0, dark, pts, cols)
+						strip(run, 0.06, 0, 0.004, c, top, topCols)
+					}
+					run = []
+				}
+				for (let s = 0; s < smooth.length - 1; s++) {
+					const a = smooth[s]
+					const d = smooth[s + 1]
+					const mx = (a[0] + d[0]) / 2
+					const my = (a[1] + d[1]) / 2
+					// On a steep bank the lines would touch and merge. Keep every 2nd, 4th,
+					// ... level there, so they stay about 30 cm apart. Powers of two keep
+					// the lines that stay a subset of the ones on gentler ground.
+					const apart = gap / Math.max(Math.hypot(...slope(this.surface, mx, my)), 1e-6)
+					const keep = 2 ** Math.max(0, Math.ceil(Math.log2(0.3 / apart)))
+					// On the green only: they stop at its edge, so never over a bunker.
+					if (signedDist([mx, my], this.hole.outline) > 0 || k % keep !== 0) {
+						flush()
+						continue
+					}
+					if (!run.length) run.push(a)
+					run.push(d)
+				}
+				flush()
+			}
+		}
+		for (const n of top) pts.push(n)
+		for (const n of topCols) cols.push(n)
 	}
 
 	/** The terrain point under a screen position, or null. Re-aims the plane at the terrain height twice to follow slopes. */
