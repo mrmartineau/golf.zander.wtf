@@ -621,6 +621,8 @@ export class GreenScene {
 		this.flag.position.set(0.02, 1.95, 0)
 		this.flag.castShadow = true
 		this.cup.add(this.flag)
+		// After the slope arrows (renderOrder 1), so the hole and pin show over them.
+		this.cup.renderOrder = 2
 		this.holeGroup.add(this.cup)
 	}
 
@@ -854,6 +856,8 @@ export class GreenScene {
 					polygonOffsetFactor: -3,
 				}),
 			)
+			// After the terrain, before the cup (renderOrder 2).
+			this.slopeLines.renderOrder = 1
 			this.holeGroup.add(this.slopeLines)
 		}
 		this.wake()
