@@ -1,5 +1,6 @@
 ---
 import '@mrmartineau/zui/css'
+import '@fontsource-variable/google-sans-flex'
 
 interface Props {
 	title?: string
@@ -43,13 +44,6 @@ const imageUrl = image && new URL(image, Astro.site)
 	</head>
 	<body>
 		<slot />
-		<footer class="site-footer">
-			<span>© {new Date().getFullYear()} Zander Martineau</span>
-			<span class="site-footer-links">
-				<a href="https://lab.zander.wtf">lab.zander.wtf</a>
-				<a href="https://zander.wtf">zander.wtf</a>
-			</span>
-		</footer>
 	</body>
 </html>
 
@@ -64,12 +58,12 @@ const imageUrl = image && new URL(image, Astro.site)
 		--color-text: light-dark(#111111, #fafafa);
 
 		/* Typography — geometric sans + mono code */
-		--font-display: 'Space Grotesk', var(--font-stack-sans);
-		--font-body: 'Space Grotesk', var(--font-stack-sans);
+		--font-display: 'Google Sans Flex Variable', var(--font-stack-sans);
+		--font-body: 'Google Sans Flex Variable', var(--font-stack-sans);
 		--font-code: 'Space Mono', var(--font-stack-mono);
 
 		/* Shape — hard corners */
-		--radius-scale: 0;
+		--radius-scale: 2;
 		--line-height: var(--line-height-md);
 		--border-style: solid;
 	}
@@ -89,26 +83,5 @@ const imageUrl = image && new URL(image, Astro.site)
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
-	}
-</style>
-
-<style>
-	.site-footer {
-		margin-block-start: auto;
-		display: flex;
-		flex-wrap: wrap;
-		justify-content: space-between;
-		gap: var(--space-2xs);
-		padding: var(--space-sm) var(--space-md);
-		border-block-start: var(--border-style) 2px var(--color-border);
-		font-family: var(--font-code);
-		font-size: var(--step--1);
-	}
-	.site-footer-links {
-		display: flex;
-		gap: var(--space-sm);
-	}
-	.site-footer a {
-		color: inherit;
 	}
 </style>

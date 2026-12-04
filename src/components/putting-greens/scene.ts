@@ -149,8 +149,12 @@ export class GreenScene {
 		this.buildSky()
 		this.scene.add(this.holeGroup)
 
-		const ballMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, bumpMap: dimples(), bumpScale: 0.6 })
+		// Drawn last, over the aim strip and slope arrows. Their polygon offset
+		// lifts them in front of the ball at low camera angles. `transparent`
+		// puts the ball in the pass after the aim strip; it stays fully opaque.
+		const ballMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.35, bumpMap: dimples(), bumpScale: 0.6, transparent: true })
 		this.ball = new THREE.Mesh(new THREE.SphereGeometry(BALL_R, 32, 16), ballMat)
+		this.ball.renderOrder = 3
 		this.ball.castShadow = true
 		this.scene.add(this.ball)
 		this.ballShadow = new THREE.Mesh(
@@ -844,6 +848,8 @@ export class GreenScene {
 					fog: false,
 					toneMapped: false,
 					side: THREE.DoubleSide,
+					// No depth write, so the ball (drawn last) shows over the arrows.
+					depthWrite: false,
 					polygonOffset: true,
 					polygonOffsetFactor: -3,
 				}),

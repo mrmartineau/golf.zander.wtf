@@ -441,9 +441,10 @@
 	-webkit-user-select: text;
 }
 .pg-dlg .zui-dialog-title {
+	margin: 0;
 	font-size: var(--step-1);
 }
-.pg-dlg h2 {
+.pg-dlg .zui-dialog-body h2 {
 	font-size: var(--step-0);
 	margin: var(--space-md) 0 var(--space-2xs);
 }
