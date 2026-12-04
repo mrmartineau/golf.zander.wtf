@@ -93,7 +93,9 @@ export default function Putting() {
 	const [slopeOn, setSlopeOn] = createSignal(false)
 	// On the green the player picks arrows or contour lines. Off it, always contour lines.
 	const [slopeStyle, setSlopeStyle] = createSignal<SlopeStyle>(store.get('putting-slope-style') === 'arrows' ? 'arrows' : 'contours')
-	const [onGreen, setOnGreen] = createSignal(false)
+	// The lie only counts once the ball stops, so the view doesn't swap mid-roll.
+	// map() is null until the hole is placed: before that there's no ground to ask.
+	const onGreen = createMemo<boolean>((prev) => (rolling() || !map() ? prev : !isChip(scene!.lieAt(ballAt()))), false)
 	// A tip points at Slope until it is used or dismissed.
 	const [slopeSeen, setSlopeSeen] = createSignal(Boolean(store.get('putting-slope-seen')))
 	const seeSlope = () => {
@@ -148,7 +150,7 @@ export default function Putting() {
 	const toPar = createMemo(() => total() - played() * PAR)
 	const canMove = () => mode() === 'free' || holed()
 	// Show the Slope tip once the ball sits on the green, when reading the break matters.
-	const slopeTip = () => !slopeSeen() && !slopeOn() && !rolling() && !holed() && putts() > 0 && aim() == null && scene != null && !isChip(scene.lieAt(ballAt()))
+	const slopeTip = () => !slopeSeen() && !slopeOn() && !rolling() && !holed() && putts() > 0 && aim() == null && onGreen()
 	// A round with holes played, or a finished one not yet on the leaderboard.
 	const atRisk = () => mode() === 'round' && ((played() > 0 && !finished()) || (finished() && submitted() !== 'done'))
 	const guard = (run: () => void) => {
@@ -245,6 +247,8 @@ export default function Putting() {
 			},
 			onAim: setAim,
 			onRest: (state, at) => {
+				// The final spot before rolling ends, so the lie is never read from a mid-air or lost-ball point.
+				setBallAt(state === 'lost' ? lastSpot : at)
 				setRolling(false)
 				extend(at)
 				const n = putts()
@@ -316,12 +320,6 @@ export default function Putting() {
 		setSlopeStyle(slopeStyle() === 'arrows' ? 'contours' : 'arrows')
 		store.set('putting-slope-style', slopeStyle())
 	}
-	// The lie only counts once the ball stops, so the view doesn't swap mid-roll.
-	// map() is null until the hole is placed: before that there's no ground to ask.
-	createEffect(() => {
-		const at = ballAt()
-		if (!rolling() && map()) setOnGreen(!isChip(scene!.lieAt(at)))
-	})
 	// Off the green: how far the pin sits above (+) or below (-) the ball, in feet.
 	const rise = createMemo(() => {
 		const at = ballAt()
@@ -536,7 +534,13 @@ export default function Putting() {
 						</Show>
 					</div>
 					<Show when={slopeOn() && onGreen()}>
-						<button class="zui-button zui-button-variant-ghost" type="button" onClick={toggleSlopeStyle} title="Arrows or contour lines (V)">
+						<button
+							class="zui-button zui-button-variant-ghost"
+							type="button"
+							onClick={toggleSlopeStyle}
+							aria-label={`Slope shows ${slopeStyle() === 'arrows' ? 'arrows' : 'contour lines'}. Switch to ${slopeStyle() === 'arrows' ? 'contour lines' : 'arrows'} (V)`}
+							title="Arrows or contour lines (V)"
+						>
 							<i class={`ph ${slopeStyle() === 'arrows' ? 'ph-arrow-down-right' : 'ph-wave-sine'}`} aria-hidden="true" />
 							<span>{slopeStyle() === 'arrows' ? 'Arrows' : 'Lines'}</span>
 						</button>

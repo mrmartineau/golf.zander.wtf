@@ -945,7 +945,7 @@ export class GreenScene {
 					hi = Math.max(hi, v)
 				}
 			}
-		// About a dozen lines over the green, never closer than 2 cm apart.
+		// About a dozen lines over the green, at least 2 cm of height apart.
 		const gap = Math.max(0.02, (hi - lo) / 12)
 		const c = new THREE.Color()
 		const dark = new THREE.Color('#0b1a08')
@@ -958,6 +958,12 @@ export class GreenScene {
 			const my = (a[1] + d[1]) / 2
 			// On the green and a little way past the edge, for the pitch in.
 			if (signedDist([mx, my], this.hole.outline) > pad) return
+			// On a steep bank the lines would touch and merge. Keep every 2nd, 4th,
+			// ... level there, so they stay about 30 cm apart. Powers of two keep
+			// the lines that stay a subset of the ones on gentler ground.
+			const apart = gap / Math.max(Math.hypot(...slope(this.surface, mx, my)), 1e-6)
+			const keep = 2 ** Math.max(0, Math.ceil(Math.log2(0.3 / apart)))
+			if (Math.round(level / gap) % keep !== 0) return
 			const len = Math.hypot(d[0] - a[0], d[1] - a[1])
 			if (len < 1e-6) return
 			const ux = (d[0] - a[0]) / len
