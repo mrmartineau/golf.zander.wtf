@@ -1,0 +1,55 @@
+# golf.zander.wtf
+
+Putting Greens: a 3D putting game (Solid + Three.js) on the real greens of the
+2026 majors — Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale.
+Each hole starts 10–20 m off the green: pitch it on, with random backspin, then
+putt out. 18-hole rounds with a shared leaderboard, and free play.
+
+Moved from [lab.zander.wtf/putting-greens](https://lab.zander.wtf/putting-greens).
+
+## Data
+
+- Green shapes, bunkers, fairways, water and trees come from OpenStreetMap:
+  `node scripts/putting-greens/fetch-greens.mjs` refreshes `greens.json`.
+- Slopes come from 1 m LiDAR (USGS 3DEP for the US courses, the Environment
+  Agency for Birkdale): `node scripts/putting-greens/fetch-lidar.mjs <course>`
+  writes `lidar/<course>.json`. Generated contours are the fallback.
+
+## Structure
+
+```
+src/
+  components/putting-greens/  The game
+  layouts/Layout.astro        Shell — ZUI CSS, theme tokens, footer
+  pages/index.astro           The game page
+  pages/api/putting-scores.ts Leaderboard API (D1, binding DB)
+migrations/                   D1 schema for the leaderboard
+scripts/putting-greens/       Data fetch scripts
+```
+
+## Commands
+
+```sh
+pnpm dev             # local dev server
+pnpm build           # build to dist/
+pnpm check           # placement and physics checks
+pnpm preview         # build and run the Worker locally
+pnpm generate-types  # after any change to wrangler.jsonc
+```
+
+## Leaderboard database
+
+The `DB` binding points at the `lab-zander-wtf` D1 database, the one the game
+used on the lab site, so the scores carry over. For local dev:
+
+```sh
+pnpm exec wrangler d1 migrations apply lab-zander-wtf --local
+```
+
+Apply to production with `--remote` before deploying a change that needs it.
+
+## Deploy
+
+GitHub Actions (`.github/workflows/deploy.yml`) deploys the `golf-zander-wtf`
+Worker on push to `main`, and uploads a preview for each PR. It needs the
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets.

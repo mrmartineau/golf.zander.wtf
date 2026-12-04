@@ -1,0 +1,31 @@
+{
+	"compatibility_date": "2026-06-18",
+	"compatibility_flags": ["global_fetch_strictly_public"],
+	"name": "golf-zander-wtf",
+	"main": "@astrojs/cloudflare/entrypoints/server",
+	"assets": {
+		"directory": "./dist",
+		"binding": "ASSETS"
+	},
+	// The leaderboard. Same database the game used on lab.zander.wtf, so its
+	// scores carry over. Schema in migrations/ here.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "lab-zander-wtf",
+			"database_id": "eb6be640-88f4-43a3-911e-ba40dddc836b",
+			"migrations_dir": "migrations"
+		}
+	],
+	// Score posts, per IP (src/pages/api/putting-scores.ts).
+	"ratelimits": [
+		{
+			"name": "SCORES_LIMIT",
+			"namespace_id": "1001",
+			"simple": { "limit": 3, "period": 60 }
+		}
+	],
+	"observability": {
+		"enabled": true
+	}
+}
