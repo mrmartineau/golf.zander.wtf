@@ -3,12 +3,12 @@ import Layout from '../layouts/Layout.astro'
 import Putting from '../components/putting-greens/Putting'
 
 const description =
-	'A 3D putting game on the real greens of the 2026 majors: Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale. Each hole starts off the green: pitch it on, with backspin that varies shot to shot, then putt out. Fewest shots wins.'
+	'A 3D pitch-and-putt game on the real greens of the 2026 majors: Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale. Pitch on from off the green, then putt out. Fewest shots wins.'
 ---
 
-<Layout title="Putting Greens: putt the 2026 major championship greens" {description}>
+<Layout title="Short Game: pitch and putt the 2026 majors" {description}>
 	<main class="pg-page">
-		<h1 class="sr-only">Putting Greens</h1>
+		<h1 class="sr-only">Short Game</h1>
 		<Putting client:only="solid-js">
 			<p slot="fallback" class="pg-loading">Loading the greens…</p>
 		</Putting>

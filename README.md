@@ -1,11 +1,11 @@
 # golf.zander.wtf
 
-Putting Greens: a 3D putting game (Solid + Three.js) on the real greens of the
+Short Game: a 3D pitch-and-putt game (Solid + Three.js) on the real greens of the
 2026 majors — Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale.
 Each hole starts 10–20 m off the green: pitch it on, with random backspin, then
 putt out. 18-hole rounds with a shared leaderboard, and free play.
 
-Moved from [lab.zander.wtf/putting-greens](https://lab.zander.wtf/putting-greens).
+Formerly Putting Greens on lab.zander.wtf.
 
 ## Data
 

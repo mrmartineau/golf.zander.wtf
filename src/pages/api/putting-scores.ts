@@ -1,4 +1,4 @@
-// Putting Greens leaderboard, in the shared D1 database (DB, schema in
+// Short Game leaderboard, in the golf-zander-wtf D1 database (DB, schema in
 // migrations/). GET ?course= returns the best rounds; POST saves a round and
 // returns the board.
 // ponytail: the client reports its own putts, so a determined cheat can post
