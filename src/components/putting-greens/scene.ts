@@ -922,11 +922,12 @@ export class GreenScene {
 			}
 	}
 
-	/** Contour lines over the green and its edge, for a pitch or a putt. */
+	/** Contour lines over the green, for a pitch or a putt. */
 	private contours(pts: number[], cols: number[]) {
 		// Like a topographic map: each line joins points at one
 		// height, coloured from cool (low) to warm (high). Close lines are steep.
 		const b = bounds(this.hole.outline)
+		// The grid runs past the green so the blur below has ground to work with at the edge.
 		const pad = 2
 		const step = 0.25
 		const nx = Math.ceil((b.x1 - b.x0 + pad * 2) / step) + 1
@@ -974,8 +975,8 @@ export class GreenScene {
 		const line = (a: Pt, d: Pt, level: number) => {
 			const mx = (a[0] + d[0]) / 2
 			const my = (a[1] + d[1]) / 2
-			// On the green and a little way past the edge, for the pitch in.
-			if (signedDist([mx, my], this.hole.outline) > pad) return
+			// On the green only: they stop at its edge, so never over a bunker.
+			if (signedDist([mx, my], this.hole.outline) > 0) return
 			// On a steep bank the lines would touch and merge. Keep every 2nd, 4th,
 			// ... level there, so they stay about 30 cm apart. Powers of two keep
 			// the lines that stay a subset of the ones on gentler ground.
