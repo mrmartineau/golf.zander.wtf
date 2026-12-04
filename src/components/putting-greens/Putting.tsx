@@ -572,7 +572,7 @@ export default function Putting() {
 							)}
 						</For>
 					</div>
-					<p class="pg-muted">Each hole starts off the green: pitch it on, then putt out. 18 holes, fewest shots wins.</p>
+					<p class="pg-muted">Each hole starts off the green: pitch it on, then putt out. Par is 54 for 18 holes. Can you break it? Finish a round to get on the leaderboard, then go for the top spot.</p>
 					<p class="pg-pick-tip">
 						<i class="ph ph-arrows-down-up" aria-hidden="true" />
 						<span>
