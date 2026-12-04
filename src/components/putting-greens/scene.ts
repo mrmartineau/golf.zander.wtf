@@ -28,6 +28,7 @@ import {
 	rng,
 	signedDist,
 	slope,
+	yd,
 	speedFor,
 	step,
 } from './green'
@@ -62,11 +63,8 @@ export interface SceneEvents {
 	onRest(state: Exclude<Roll, 'rolling'>, ball: Pt): void
 	/** Once a frame while the ball rolls or flies. */
 	onMove(ball: Pt): void
-	/**
-	 * While aiming: the flat-green roll the current pull would give, or null.
-	 * `left` is true when the pull started on the left half of the screen.
-	 */
-	onAim(metres: number | null, left?: boolean): void
+	/** While aiming: the flat-green roll the current pull would give, or null. */
+	onAim(metres: number | null): void
 }
 
 interface Orbit {
@@ -90,6 +88,10 @@ export class GreenScene {
 	private target = document.createElement('div')
 	/** Line on the screen from where the press started to the pointer: the pull. */
 	private pull = document.createElement('div')
+	/** Pinned to the pointer end of the pull: the roll it would give, and the pin. */
+	private pullTag = document.createElement('span')
+	/** Distance to the pin, at the base of the stick. */
+	private pinTag = document.createElement('div')
 	private pulling = false
 	private handleKey = (_: KeyboardEvent) => {}
 	private handleKeyUp = (_: KeyboardEvent) => {}
@@ -188,7 +190,12 @@ export class GreenScene {
 		this.pull.className = 'pg-pull'
 		this.pull.hidden = true
 		this.pull.setAttribute('aria-hidden', 'true')
-		container.append(this.target, this.pull)
+		this.pullTag.className = 'pg-pull-tag'
+		this.pull.append(this.pullTag)
+		this.pinTag.className = 'pg-pin-tag'
+		this.pinTag.hidden = true
+		this.pinTag.setAttribute('aria-hidden', 'true')
+		container.append(this.target, this.pull, this.pinTag)
 		this.bindInput()
 		this.ro = new ResizeObserver(() => this.resize())
 		this.ro.observe(container)
@@ -697,6 +704,39 @@ export class GreenScene {
 		this.target.style.translate = `${((v.x + 1) / 2) * el.clientWidth}px ${((1 - v.y) / 2) * el.clientHeight}px`
 	}
 
+	/**
+	 * Keep the pin distance just right of the base of the stick. When the ball
+	 * would sit under it, move it to the left, then below.
+	 */
+	private placePinTag() {
+		const tag = this.pinTag
+		const el = this.renderer.domElement
+		const toScreen = (p: THREE.Vector3) => {
+			const v = p.clone().project(this.camera)
+			return { x: ((v.x + 1) / 2) * el.clientWidth, y: ((1 - v.y) / 2) * el.clientHeight, behind: v.z > 1 }
+		}
+		const base = toScreen(this.cup.position)
+		const d = Math.hypot(this.pin[0] - this.state.x, this.pin[1] - this.state.y)
+		// Within 5 yd the ball sits on top of it, and the distance is plain to see.
+		tag.hidden = !this.ball.visible || !!this.sinking || base.behind || d < 5 / 1.0936
+		if (tag.hidden) return
+		const text = yd(d)
+		if (tag.textContent !== text) tag.textContent = text
+		const ball = toScreen(this.ball.position)
+		const w = tag.offsetWidth
+		const h = tag.offsetHeight
+		const gap = 10
+		const clear = RING / 2 // keep the ball's ring off the tag too
+		const spots = [
+			{ x: base.x + gap, y: base.y - h / 2 }, // right
+			{ x: base.x - gap - w, y: base.y - h / 2 }, // left
+			{ x: base.x - w / 2, y: base.y + gap }, // below
+		]
+		const free = spots.find((s) => ball.x < s.x - clear || ball.x > s.x + w + clear || ball.y < s.y - clear || ball.y > s.y + h + clear)
+		const at = free ?? spots[2]
+		tag.style.translate = `${at.x}px ${at.y}px`
+	}
+
 	private strike(vx: number, vy: number, vz = 0) {
 		this.state.vx = vx
 		this.state.vy = vy
@@ -999,6 +1039,8 @@ export class GreenScene {
 			this.pull.style.width = `${pull}px`
 			this.pull.style.rotate = `${Math.atan2(dy, dx)}rad`
 			this.pull.style.setProperty('--power', power.toFixed(3))
+			this.pull.style.setProperty('--angle', `${Math.atan2(dy, dx)}rad`)
+			this.pullTag.hidden = power <= 0
 			if (power <= 0) {
 				aim = null
 				this.aimLine.visible = false
@@ -1017,7 +1059,8 @@ export class GreenScene {
 				const d = power ** 1.6 * max
 				aim = { vx: ux, vy: uy, d }
 				this.drawAim(ux, uy, Math.min(d, 6))
-				this.events.onAim(d, start.x - r.left < r.width / 2)
+				this.pullTag.innerHTML = `<b>${yd(d)}</b> <small>pin ${yd(Math.hypot(this.pin[0] - this.state.x, this.pin[1] - this.state.y))}</small>`
+				this.events.onAim(d)
 			}
 		}
 		// Arrow keys move the camera mid-pull; the aim follows the camera.
@@ -1234,6 +1277,7 @@ export class GreenScene {
 		if (this.ball.visible) this.placeBallMesh()
 		this.fadeTrees()
 		this.placeTarget()
+		this.placePinTag()
 
 		// The flag turns side-on to the camera, so the cloth never shows edge-on,
 		// and grows with distance like the ball. Its top stays at the top of the stick.
@@ -1276,6 +1320,7 @@ export class GreenScene {
 		this.renderer.domElement.remove()
 		this.target.remove()
 		this.pull.remove()
+		this.pinTag.remove()
 		removeEventListener('keydown', this.handleKey)
 		removeEventListener('keyup', this.handleKeyUp)
 		removeEventListener('blur', this.handleBlur)
