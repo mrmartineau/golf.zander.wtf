@@ -945,6 +945,24 @@ export class GreenScene {
 					hi = Math.max(hi, v)
 				}
 			}
+		// The survey is a 1 m grid blended in straight lines, so traced lines
+		// kink at every grid edge. Two box blurs about 1.5 m wide round them off.
+		// The lines are for reading the green: the ball still rolls on the real heights.
+		const R = 3
+		const tmp = new Float32Array(h.length)
+		for (let pass = 0; pass < 2; pass++)
+			for (const [src, dst, along] of [
+				[h, tmp, 1],
+				[tmp, h, nx],
+			] as const)
+				for (let j = 0; j < ny; j++)
+					for (let i = 0; i < nx; i++) {
+						const at = along === 1 ? i : j
+						const len = along === 1 ? nx : ny
+						let sum = 0
+						for (let k = -R; k <= R; k++) sum += src[j * nx + i + (THREE.MathUtils.clamp(at + k, 0, len - 1) - at) * along]
+						dst[j * nx + i] = sum / (R * 2 + 1)
+					}
 		// About a dozen lines over the green, at least 2 cm of height apart.
 		const gap = Math.max(0.02, (hi - lo) / 12)
 		const c = new THREE.Color()
