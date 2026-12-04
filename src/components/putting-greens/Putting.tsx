@@ -1,7 +1,7 @@
 /** @jsxImportSource solid-js */
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import data from './greens.json'
-import { type CourseData, type HoleData, type Pt, hash, isChip, placeHole, RULES_VERSION, rng } from './green'
+import { type CourseData, type HoleData, type Pt, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
 import { GreenScene, type SlopeStyle } from './scene'
@@ -60,12 +60,6 @@ function visitorId() {
 	return v
 }
 
-// The game runs in metres; distances show in yards, as golfers count them.
-const yd = (m: number) => {
-	const y = m * 1.0936
-	return `${y < 10 ? y.toFixed(1) : Math.round(y)} yd`
-}
-
 export default function Putting() {
 	let host!: HTMLDivElement
 	let root!: HTMLDivElement
@@ -80,7 +74,6 @@ export default function Putting() {
 	const [holed, setHoled] = createSignal(false)
 	const [rolling, setRolling] = createSignal(false)
 	const [aim, setAim] = createSignal<number | null>(null)
-	const [aimLeft, setAimLeft] = createSignal(false)
 	const [toPin, setToPin] = createSignal(0)
 	// The minimap's hole, painted ground and pin: null until the hole is placed.
 	const [map, setMap] = createSignal<{ hole: HoleData; ground: HTMLCanvasElement; pin: Pt; start: Pt } | null>(null)
@@ -250,10 +243,7 @@ export default function Putting() {
 				extend(p)
 				setBallAt(p)
 			},
-			onAim: (m, left) => {
-				setAim(m)
-				if (left != null) setAimLeft(left)
-			},
+			onAim: setAim,
 			onRest: (state, at) => {
 				setRolling(false)
 				extend(at)
@@ -492,20 +482,8 @@ export default function Putting() {
 						</button>
 					</Show>
 				</div>
-				<Show when={map()}>{(m) => <Minimap hole={m().hole} ground={m().ground} pin={m().pin} start={m().start} ball={ballAt()} trail={trail()} left={aimLeft()} />}</Show>
+				<Show when={map()}>{(m) => <Minimap hole={m().hole} ground={m().ground} pin={m().pin} start={m().start} ball={ballAt()} trail={trail()} />}</Show>
 			</div>
-
-			<Show when={aim() != null}>
-				<div class="pg-power pg-panel" classList={{ 'is-right': aimLeft() }} aria-hidden="true">
-					<div class="pg-power-bar" style={{ 'clip-path': `inset(${100 - Math.min(100, (aim()! / Math.max(20, toPin() * 1.6)) * 100)}% 0 0 0)` }} />
-					<div class="pg-power-pin" style={{ bottom: `${Math.min(100, (toPin() / Math.max(20, toPin() * 1.6)) * 100)}%` }}>
-						<span class="pg-power-label">
-							<i class="ph ph-flag-pennant" aria-hidden="true" /> Pin {yd(toPin())}
-						</span>
-					</div>
-					<span class="pg-power-aim">{yd(aim()!)}</span>
-				</div>
-			</Show>
 
 			<Show when={note()}>
 				<div class="pg-note" classList={{ [`is-${note()!.tone}`]: true }} role="status">
@@ -636,7 +614,7 @@ export default function Putting() {
 							<AccordionContent>
 						<ul>
 							<li>{TOUCH ? 'Put a finger anywhere' : 'Press the left button anywhere'}, then pull back. The ball goes the opposite way, like a slingshot.</li>
-							<li>The further you pull, the harder you hit. The meter shows how far the ball would go on a flat green. The white line marks the distance to the pin. Off the green, the top of the screen says how far the pin is above or below you.</li>
+							<li>The further you pull, the harder you hit. The label by your pointer shows how far the ball would go on a flat green, next to the distance to the pin. Off the green, the top of the screen says how far the pin is above or below you.</li>
 								<li>Off the green you pitch: the ball carries most of the way, hops once and stops. Every pitch has its own backspin. A little lets it run on a few yards; a fair amount checks it short, and sometimes draws it back.</li>
 							<li>Let go to play the shot. {TOUCH ? 'Slide back to where you started' : 'Press Escape or slide back to where you started'} to cancel.</li>
 							<li>Keep putting from where the ball stops until it drops.</li>

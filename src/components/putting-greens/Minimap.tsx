@@ -10,7 +10,7 @@ const RES = 320 // canvas pixels: sharp up to the map's largest size on a 2x scr
  * at the top, cropped to fit the green and where the hole starts. The ground is
  * the scene's own painted lie map, turned and cropped.
  */
-export default function Minimap(props: { hole: HoleData; ground: HTMLCanvasElement; pin: Pt; start: Pt; ball: Pt; trail: Pt[][]; left: boolean }) {
+export default function Minimap(props: { hole: HoleData; ground: HTMLCanvasElement; pin: Pt; start: Pt; ball: Pt; trail: Pt[][] }) {
 	let canvas!: HTMLCanvasElement
 	const view = createMemo(() => {
 		const [ax, ay] = props.hole.approach
@@ -52,7 +52,7 @@ export default function Minimap(props: { hole: HoleData; ground: HTMLCanvasEleme
 	const ball = () => at(props.ball)
 
 	return (
-		<div class="pg-map pg-panel" classList={{ 'is-left': props.left }} aria-hidden="true">
+		<div class="pg-map pg-panel" aria-hidden="true">
 			<canvas ref={canvas} width={RES} height={RES} />
 			<svg viewBox={`${view().x0} ${view().y0} ${view().size} ${view().size}`}>
 				{/* Each shot's path, with a ghost ball where it was struck from. */}

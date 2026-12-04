@@ -228,83 +228,7 @@
 	flex: none;
 }
 
-.pg-power {
-	position: absolute;
-	top: 50%;
-	left: max(var(--space-xs), env(safe-area-inset-left));
-	translate: 0 -50%;
-	width: 2rem;
-	height: min(18rem, 50dvh);
-	display: grid;
-	place-items: center;
-	pointer-events: none;
-}
-/* Opposite the hand: a pull that starts on the left puts the bar on the right. */
-.pg-power.is-right {
-	left: auto;
-	right: max(var(--space-xs), env(safe-area-inset-right));
-}
-/* Full height, clipped from the top: the colours stay put, so a soft pull shows only green. */
-.pg-power-bar {
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	background: linear-gradient(0deg, var(--color-green-400), var(--color-yellow-400), var(--color-red-500));
-	opacity: 0.8;
-}
-.pg-power-pin {
-	position: absolute;
-	inset-inline: 0;
-	height: 2px;
-	translate: 0 50%;
-	background: var(--color-text);
-}
-/* A label on the pin line, on the side away from the screen edge. */
-.pg-power-label {
-	position: absolute;
-	top: 50%;
-	left: calc(100% + var(--space-xs));
-	translate: 0 -50%;
-	display: flex;
-	align-items: center;
-	gap: var(--space-3xs);
-	padding: var(--space-3xs) var(--space-2xs);
-	border-radius: var(--radius-md);
-	background: var(--color-text);
-	color: var(--color-background);
-	font-size: var(--step--1);
-	font-weight: 600;
-	white-space: nowrap;
-	font-variant-numeric: tabular-nums;
-}
-.pg-power-label::before {
-	content: '';
-	position: absolute;
-	right: 100%;
-	top: 50%;
-	translate: 0 -50%;
-	border: var(--space-3xs) solid transparent;
-	border-right-color: var(--color-text);
-}
-.pg-power.is-right .pg-power-label {
-	left: auto;
-	right: calc(100% + var(--space-xs));
-}
-.pg-power.is-right .pg-power-label::before {
-	right: auto;
-	left: 100%;
-	border-right-color: transparent;
-	border-left-color: var(--color-text);
-}
-.pg-power-aim {
-	position: relative;
-	writing-mode: vertical-rl;
-	rotate: 180deg;
-	font-weight: 700;
-	font-variant-numeric: tabular-nums;
-}
-
-/* Minimap: under the top HUD, on the side away from the power bar. */
+/* Minimap: under the top HUD. */
 .pg-map {
 	position: absolute;
 	top: 100%;
@@ -313,10 +237,6 @@
 	aspect-ratio: 1;
 	overflow: hidden;
 	pointer-events: none;
-}
-.pg-map.is-left {
-	right: auto;
-	left: max(var(--space-xs), env(safe-area-inset-left));
 }
 .pg-map canvas,
 .pg-map svg {
@@ -649,6 +569,54 @@
 	border: 2px solid white;
 	box-shadow: 0 0 0 1px color-mix(in oklab, black 30%, transparent);
 }
+/*
+ * Pinned to the pointer end of the pull. It turns back against the line's
+ * rotation so it reads level, and sits above the finger.
+ */
+.pg-pull-tag {
+	position: absolute;
+	top: 50%;
+	left: 100%;
+	transform-origin: 0 0;
+	transform: rotate(calc(var(--angle) * -1)) translate(-50%, calc(-100% - var(--space-xl)));
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-2xs);
+	padding: var(--space-3xs) var(--space-2xs);
+	border-radius: var(--radius-md);
+	background: color-mix(in oklab, var(--color-text) 75%, transparent);
+	color: var(--color-background);
+	font-size: var(--step-0);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	box-shadow: var(--shadow-md);
+}
+.pg-pull-tag[data-below] {
+	transform: rotate(calc(var(--angle) * -1)) translate(-50%, var(--space-xl));
+}
+.pg-pull-tag small {
+	font-size: var(--step--1);
+	opacity: 0.7;
+}
+
+/* Distance to the pin, at the base of the stick. Placed by the scene. */
+.pg-pin-tag {
+	position: absolute;
+	top: 0;
+	left: 0;
+	padding: var(--space-4xs) var(--space-2xs);
+	border-radius: var(--radius-md);
+	background: var(--pg-glass);
+	backdrop-filter: blur(10px) saturate(1.2);
+	-webkit-backdrop-filter: blur(10px) saturate(1.2);
+	color: var(--color-text);
+	font-size: var(--step--1);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	pointer-events: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.pg-target {
 		animation: none;

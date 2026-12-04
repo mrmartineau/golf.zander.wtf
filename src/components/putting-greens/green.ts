@@ -44,6 +44,12 @@ export interface CourseData {
 /** The game's rules: the leaderboard ranks rounds under the current rules apart (migrations/0002). */
 export const RULES_VERSION = 2
 
+// The game runs in metres; distances show in yards, as golfers count them.
+export const yd = (m: number) => {
+	const y = m * 1.0936
+	return `${y < 10 ? y.toFixed(1) : Math.round(y)} yd`
+}
+
 export const CUP_R = 0.054
 export const BALL_R = 0.02135
 const G = 9.81
