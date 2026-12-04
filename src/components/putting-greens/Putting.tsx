@@ -4,7 +4,7 @@ import data from './greens.json'
 import { type CourseData, type HoleData, type Pt, hash, isChip, placeHole, RULES_VERSION, rng } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
-import { GreenScene } from './scene'
+import { GreenScene, type SlopeStyle } from './scene'
 import { playChip, playHit, playHole, playLand } from './sound'
 import './putting-greens.css'
 
@@ -98,6 +98,9 @@ export default function Putting() {
 	const [note, setNote] = createSignal<Note>(null)
 	const [top, setTop] = createSignal(false)
 	const [slopeOn, setSlopeOn] = createSignal(false)
+	// On the green the player picks arrows or contour lines. Off it, always contour lines.
+	const [slopeStyle, setSlopeStyle] = createSignal<SlopeStyle>(store.get('putting-slope-style') === 'arrows' ? 'arrows' : 'contours')
+	const [onGreen, setOnGreen] = createSignal(false)
 	// A tip points at Slope until it is used or dismissed.
 	const [slopeSeen, setSlopeSeen] = createSignal(Boolean(store.get('putting-slope-seen')))
 	const seeSlope = () => {
@@ -294,6 +297,7 @@ export default function Putting() {
 			else if (e.key === ']' || (e.key === 'Enter' && holed())) next()
 			else if (e.key === 't' || e.key === 'T') toggleTop()
 			else if (e.key === 'g' || e.key === 'G') toggleSlope()
+			else if ((e.key === 'v' || e.key === 'V') && slopeOn() && onGreen()) toggleSlopeStyle()
 			else if ((e.key === 'n' || e.key === 'N') && mode() === 'free') setUp()
 			else if (e.key === '?' || e.key === 'h' || e.key === 'H') setHelp(!help())
 			else if ((e.key === 'f' || e.key === 'F') && canFull) toggleFull()
@@ -317,8 +321,29 @@ export default function Putting() {
 	const toggleSlope = () => {
 		seeSlope()
 		setSlopeOn(!slopeOn())
-		scene?.setSlope(slopeOn())
 	}
+	const toggleSlopeStyle = () => {
+		setSlopeStyle(slopeStyle() === 'arrows' ? 'contours' : 'arrows')
+		store.set('putting-slope-style', slopeStyle())
+	}
+	// The lie only counts once the ball stops, so the view doesn't swap mid-roll.
+	// map() is null until the hole is placed: before that there's no ground to ask.
+	createEffect(() => {
+		const at = ballAt()
+		if (!rolling() && map()) setOnGreen(!isChip(scene!.lieAt(at)))
+	})
+	// Off the green: how far the pin sits above (+) or below (-) the ball, in feet.
+	const rise = createMemo(() => {
+		const at = ballAt()
+		if (rolling() || onGreen() || !map()) return 0
+		const [px, py] = scene!.pinPos
+		return Math.round((scene!.surface.height(px, py) - scene!.surface.height(at[0], at[1])) * 3.28084)
+	})
+	createEffect(() => {
+		const on = slopeOn()
+		const style = onGreen() ? slopeStyle() : 'contours'
+		scene?.setSlope(on, style)
+	})
 	const next = () => {
 		if (finished()) return
 		if (holeIdx() < HOLES - 1) goHole(holeIdx() + 1)
@@ -433,6 +458,9 @@ export default function Putting() {
 					</button>
 					<span class="pg-muted">
 						Par {PAR} · {yd(toPin())} to the pin ·{' '}
+						<Show when={rise() !== 0}>
+							{Math.abs(rise())} ft {rise() > 0 ? 'up' : 'down'} ·{' '}
+						</Show>
 						<button class="pg-stimp" type="button" popovertarget="pg-stimp-info" style={{ 'anchor-name': '--pg-stimp-info' }}>
 							stimp {course().stimp} <i class="ph ph-info" aria-hidden="true" />
 						</button>
@@ -516,7 +544,7 @@ export default function Putting() {
 						<span>Recenter</span>
 					</button>
 					<div class="pg-tip-anchor">
-						<button class="zui-button zui-button-variant-ghost" classList={{ 'is-on': slopeOn(), 'is-tipped': slopeTip() }} type="button" onClick={toggleSlope} aria-pressed={slopeOn()} title="Slope arrows (G)">
+						<button class="zui-button zui-button-variant-ghost" classList={{ 'is-on': slopeOn(), 'is-tipped': slopeTip() }} type="button" onClick={toggleSlope} aria-pressed={slopeOn()} title="Slope (G)">
 							<i class="ph ph-arrows-down-up" aria-hidden="true" />
 							<span>Slope</span>
 						</button>
@@ -529,6 +557,12 @@ export default function Putting() {
 							</div>
 						</Show>
 					</div>
+					<Show when={slopeOn() && onGreen()}>
+						<button class="zui-button zui-button-variant-ghost" type="button" onClick={toggleSlopeStyle} title="Arrows or contour lines (V)">
+							<i class={`ph ${slopeStyle() === 'arrows' ? 'ph-arrow-down-right' : 'ph-wave-sine'}`} aria-hidden="true" />
+							<span>{slopeStyle() === 'arrows' ? 'Arrows' : 'Lines'}</span>
+						</button>
+					</Show>
 					<Show when={mode() === 'free'}>
 						<button class="zui-button zui-button-variant-ghost" type="button" onClick={setUp} title="New pin and ball (N)">
 							<i class="ph ph-shuffle" aria-hidden="true" />
@@ -576,7 +610,7 @@ export default function Putting() {
 					<p class="pg-pick-tip">
 						<i class="ph ph-arrows-down-up" aria-hidden="true" />
 						<span>
-							<strong>Read the green with Slope.</strong> It puts arrows on the green that point downhill{TOUCH ? '' : ' (press G)'}. Aim above
+							<strong>Read the green with Slope.</strong> It draws contour lines: blue is low, red is high{TOUCH ? '' : ' (press G)'}. Aim above
 							the hole to allow for the break.
 						</span>
 					</p>
@@ -602,7 +636,7 @@ export default function Putting() {
 							<AccordionContent>
 						<ul>
 							<li>{TOUCH ? 'Put a finger anywhere' : 'Press the left button anywhere'}, then pull back. The ball goes the opposite way, like a slingshot.</li>
-							<li>The further you pull, the harder you hit. The meter shows how far the ball would go on a flat green. The white line marks the distance to the pin.</li>
+							<li>The further you pull, the harder you hit. The meter shows how far the ball would go on a flat green. The white line marks the distance to the pin. Off the green, the top of the screen says how far the pin is above or below you.</li>
 								<li>Off the green you pitch: the ball carries most of the way, hops once and stops. Every pitch has its own backspin. A little lets it run on a few yards; a fair amount checks it short, and sometimes draws it back.</li>
 							<li>Let go to play the shot. {TOUCH ? 'Slide back to where you started' : 'Press Escape or slide back to where you started'} to cancel.</li>
 							<li>Keep putting from where the ball stops until it drops.</li>
@@ -615,7 +649,7 @@ export default function Putting() {
 						<ul>
 							<li>Greens slope, so the ball curves downhill as it slows. Aim above the hole to allow for it.</li>
 							<li>
-								<strong>Slope</strong> shows arrows that point downhill. Longer, warmer arrows are steeper. <strong>Top</strong> shows the
+								<strong>Slope</strong> draws contour lines, like a map. Each line is one height: blue is low, red is high. Lines close together mean a steep slope. On the green you can switch to arrows that point downhill instead. <strong>Top</strong> shows the
 								whole green from above.
 							</li>
 							<li>Augusta's greens are the fastest, Royal Birkdale's the slowest.</li>
@@ -669,7 +703,9 @@ export default function Putting() {
 							<dt><kbd>T</kbd></dt>
 							<dd>Top view</dd>
 							<dt><kbd>G</kbd></dt>
-							<dd>Slope arrows</dd>
+							<dd>Slope</dd>
+							<dt><kbd>V</kbd></dt>
+							<dd>Arrows or contour lines, on the green</dd>
 							<dt><kbd>[</kbd> <kbd>]</kbd></dt>
 							<dd>Previous and next hole</dd>
 							<dt><kbd>Enter</kbd></dt>
