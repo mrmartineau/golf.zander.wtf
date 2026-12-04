@@ -4,15 +4,41 @@ import Putting from '../components/putting-greens/Putting'
 
 const description =
 	'A 3D pitch-and-putt game on the real greens of the 2026 majors: Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale. Pitch on from off the green, then putt out. Fewest shots wins.'
+
+const jsonLd = {
+	'@context': 'https://schema.org',
+	'@type': 'VideoGame',
+	name: 'Short Game',
+	description,
+	url: Astro.site?.href,
+	genre: 'Golf',
+	gamePlatform: 'Web browser',
+	applicationCategory: 'Game',
+	isAccessibleForFree: true,
+	author: { '@type': 'Person', name: 'Zander Martineau', url: 'https://zander.wtf' },
+}
 ---
 
 <Layout title="Short Game: pitch and putt the 2026 majors" {description}>
 	<main class="pg-page">
 		<h1 class="sr-only">Short Game</h1>
 		<Putting client:only="solid-js">
-			<p slot="fallback" class="pg-loading">Loading the greens…</p>
+			<!-- Shown until the game loads, and the only text crawlers that skip JavaScript see. -->
+			<div slot="fallback" class="pg-loading">
+				<p>
+					Pitch and putt on the real greens of this year's four majors: Augusta National (The Masters), Aronimink (PGA Championship),
+					Shinnecock Hills (U.S. Open) and Royal Birkdale (The Open). The shapes come from OpenStreetMap and the slopes from 1 m LiDAR
+					scans, so every break is where it is on the course.
+				</p>
+				<p>Each hole starts off the green: pitch it on, then putt out. 18 holes, fewest shots wins.</p>
+				<p>
+					Made by <a href="https://zander.wtf">Zander</a>. The code is <a href="https://github.com/mrmartineau/golf.zander.wtf">on GitHub</a>.
+				</p>
+				<p class="pg-loading-status">Loading the greens…</p>
+			</div>
 		</Putting>
 	</main>
+	<script type="application/ld+json" is:inline set:html={JSON.stringify(jsonLd)} />
 </Layout>
 
 <style>
@@ -21,9 +47,18 @@ const description =
 	}
 	.pg-loading {
 		display: grid;
-		place-items: center;
+		place-content: center;
+		gap: var(--space-xs);
 		min-height: 60dvh;
+		max-width: 40rem;
+		margin-inline: auto;
+		padding: var(--space-md);
 		color: var(--color-text);
+	}
+	.pg-loading p {
+		margin: 0;
+	}
+	.pg-loading-status {
 		opacity: 0.6;
 	}
 </style>
