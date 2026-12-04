@@ -92,6 +92,8 @@ export class GreenScene {
 	private pullTag = document.createElement('span')
 	/** Distance to the pin, at the base of the stick. */
 	private pinTag = document.createElement('div')
+	/** The pin tag's size, measured only when its text changes. */
+	private pinTagSize = { w: 0, h: 0 }
 	private pulling = false
 	private handleKey = (_: KeyboardEvent) => {}
 	private handleKeyUp = (_: KeyboardEvent) => {}
@@ -718,13 +720,16 @@ export class GreenScene {
 		const base = toScreen(this.cup.position)
 		const d = Math.hypot(this.pin[0] - this.state.x, this.pin[1] - this.state.y)
 		// Within 5 yd the ball sits on top of it, and the distance is plain to see.
-		tag.hidden = !this.ball.visible || !!this.sinking || base.behind || d < 5 / 1.0936
+		// Hidden while locked too: the old hole stays on screen while heights load.
+		tag.hidden = !this.ball.visible || !!this.sinking || (!this.canPutt && !this.rolling) || base.behind || d < 5 / 1.0936
 		if (tag.hidden) return
 		const text = yd(d)
-		if (tag.textContent !== text) tag.textContent = text
+		if (tag.textContent !== text) {
+			tag.textContent = text
+			this.pinTagSize = { w: tag.offsetWidth, h: tag.offsetHeight }
+		}
 		const ball = toScreen(this.ball.position)
-		const w = tag.offsetWidth
-		const h = tag.offsetHeight
+		const { w, h } = this.pinTagSize
 		const gap = 10
 		const clear = RING / 2 // keep the ball's ring off the tag too
 		const spots = [
@@ -1041,6 +1046,8 @@ export class GreenScene {
 			this.pull.style.setProperty('--power', power.toFixed(3))
 			this.pull.style.setProperty('--angle', `${Math.atan2(dy, dx)}rad`)
 			this.pullTag.hidden = power <= 0
+			// Near the top edge there is no room above the pointer: put it below.
+			this.pullTag.toggleAttribute('data-below', cur.y - r.top < 100)
 			if (power <= 0) {
 				aim = null
 				this.aimLine.visible = false
