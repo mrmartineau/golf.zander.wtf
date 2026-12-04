@@ -966,52 +966,10 @@ export class GreenScene {
 					}
 		// About a dozen lines over the green, at least 2 cm of height apart.
 		const gap = Math.max(0.02, (hi - lo) / 12)
-		const c = new THREE.Color()
-		const dark = new THREE.Color('#0b1a08')
-		// The dark edges go in pts first and the colours after, so no edge
-		// draws over a neighbouring segment's colour.
-		const top: number[] = []
-		const topCols: number[] = []
-		const line = (a: Pt, d: Pt, level: number) => {
-			const mx = (a[0] + d[0]) / 2
-			const my = (a[1] + d[1]) / 2
-			// On the green only: they stop at its edge, so never over a bunker.
-			if (signedDist([mx, my], this.hole.outline) > 0) return
-			// On a steep bank the lines would touch and merge. Keep every 2nd, 4th,
-			// ... level there, so they stay about 30 cm apart. Powers of two keep
-			// the lines that stay a subset of the ones on gentler ground.
-			const apart = gap / Math.max(Math.hypot(...slope(this.surface, mx, my)), 1e-6)
-			const keep = 2 ** Math.max(0, Math.ceil(Math.log2(0.3 / apart)))
-			if (Math.round(level / gap) % keep !== 0) return
-			const len = Math.hypot(d[0] - a[0], d[1] - a[1])
-			if (len < 1e-6) return
-			const ux = (d[0] - a[0]) / len
-			const uy = (d[1] - a[1]) / len
-			c.setHSL(THREE.MathUtils.clamp(0.66 * (1 - (level - lo) / (hi - lo || 1)), 0, 0.66), 0.9, 0.55)
-			// A ribbon, its ends pushed out half a width so bends have no gaps.
-			const ribbon = (w: number, lift: number, col: THREE.Color, into: number[], intoCols: number[]) => {
-				const v = (px: number, py: number) => {
-					into.push(px, this.surface.height(px, py) + 0.03 + lift, -py)
-					intoCols.push(col.r, col.g, col.b)
-				}
-				const ax = a[0] - ux * w
-				const ay = a[1] - uy * w
-				const dx = d[0] + ux * w
-				const dy = d[1] + uy * w
-				const sx = -uy * w
-				const sy = ux * w
-				v(ax + sx, ay + sy)
-				v(ax - sx, ay - sy)
-				v(dx + sx, dy + sy)
-				v(ax - sx, ay - sy)
-				v(dx - sx, dy - sy)
-				v(dx + sx, dy + sy)
-			}
-			ribbon(0.085, 0, dark, pts, cols)
-			ribbon(0.06, 0.004, c, top, topCols)
-		}
-		// Marching squares: where a level crosses a cell's edges, join the crossings.
+
+		// Marching squares: where level k crosses a cell's edges, join the crossings.
 		// ponytail: saddle cells pair crossings in edge order, fine at 25 cm cells.
+		const segs = new Map<number, [Pt, Pt][]>()
 		for (let j = 0; j < ny - 1; j++)
 			for (let i = 0; i < nx - 1; i++) {
 				const x0 = gx(i)
@@ -1022,9 +980,10 @@ export class GreenScene {
 					[x0 + step, y0 + step, h[(j + 1) * nx + i + 1]],
 					[x0, y0 + step, h[(j + 1) * nx + i]],
 				]
-				const cmin = Math.min(...corner.map((k) => k[2]))
-				const cmax = Math.max(...corner.map((k) => k[2]))
-				for (let level = Math.ceil(cmin / gap) * gap; level < cmax; level += gap) {
+				const cmin = Math.min(...corner.map((q) => q[2]))
+				const cmax = Math.max(...corner.map((q) => q[2]))
+				for (let k = Math.ceil(cmin / gap); k * gap < cmax; k++) {
+					const level = k * gap
 					const hits: Pt[] = []
 					for (let e = 0; e < 4; e++) {
 						const [ax, ay, ah] = corner[e]
@@ -1034,10 +993,125 @@ export class GreenScene {
 							hits.push([ax + (bx - ax) * t, ay + (by - ay) * t])
 						}
 					}
-					if (hits.length >= 2) line(hits[0], hits[1], level)
-					if (hits.length === 4) line(hits[2], hits[3], level)
+					let list = segs.get(k)
+					if (!list) segs.set(k, (list = []))
+					if (hits.length >= 2) list.push([hits[0], hits[1]])
+					if (hits.length === 4) list.push([hits[2], hits[3]])
 				}
 			}
+
+		const c = new THREE.Color()
+		const dark = new THREE.Color('#0b1a08')
+		// The dark edges go in pts first and the colours after, so no edge
+		// draws over a neighbouring line's colour.
+		const top: number[] = []
+		const topCols: number[] = []
+		/** A flat strip along a line, `w` each side, its ends pushed out by `ext`. */
+		const strip = (p: Pt[], w: number, ext: number, lift: number, col: THREE.Color, into: number[], intoCols: number[]) => {
+			const n = p.length
+			const tangent = (i: number) => {
+				const a = p[Math.max(0, i - 1)]
+				const d = p[Math.min(n - 1, i + 1)]
+				const l = Math.hypot(d[0] - a[0], d[1] - a[1]) || 1
+				return [(d[0] - a[0]) / l, (d[1] - a[1]) / l]
+			}
+			const side = p.map((q, i) => {
+				const [tx, ty] = tangent(i)
+				const push = i === 0 ? -ext : i === n - 1 ? ext : 0
+				return { x: q[0] + tx * push, y: q[1] + ty * push, sx: -ty * w, sy: tx * w }
+			})
+			const v = (x: number, y: number) => {
+				into.push(x, this.surface.height(x, y) + 0.03 + lift, -y)
+				intoCols.push(col.r, col.g, col.b)
+			}
+			for (let i = 0; i < n - 1; i++) {
+				const a = side[i]
+				const d = side[i + 1]
+				v(a.x + a.sx, a.y + a.sy)
+				v(a.x - a.sx, a.y - a.sy)
+				v(d.x + d.sx, d.y + d.sy)
+				v(a.x - a.sx, a.y - a.sy)
+				v(d.x - d.sx, d.y - d.sy)
+				v(d.x + d.sx, d.y + d.sy)
+			}
+		}
+		/** Chaikin's corner cutting, twice: each corner becomes a curve of short steps. */
+		const round = (p: Pt[], closed: boolean) => {
+			for (let it = 0; it < 2; it++) {
+				const out: Pt[] = closed ? [] : [p[0]]
+				for (let i = 0; i < p.length - 1; i++) {
+					const [ax, ay] = p[i]
+					const [dx, dy] = p[i + 1]
+					out.push([ax * 0.75 + dx * 0.25, ay * 0.75 + dy * 0.25], [ax * 0.25 + dx * 0.75, ay * 0.25 + dy * 0.75])
+				}
+				out.push(closed ? out[0] : p[p.length - 1])
+				p = out
+			}
+			return p
+		}
+		const key = ([x, y]: Pt) => `${Math.round(x * 1e4)},${Math.round(y * 1e4)}`
+
+		for (const [k, list] of segs) {
+			const level = k * gap
+			c.setHSL(THREE.MathUtils.clamp(0.66 * (1 - (level - lo) / (hi - lo || 1)), 0, 0.66), 0.9, 0.55)
+			// Join the cell pieces into whole lines: neighbouring cells share each crossing.
+			const ends = new Map<string, number[]>()
+			list.forEach((sg, i) => {
+				for (const q of sg) {
+					const at = ends.get(key(q))
+					if (at) at.push(i)
+					else ends.set(key(q), [i])
+				}
+			})
+			const used = new Uint8Array(list.length)
+			for (let i = 0; i < list.length; i++) {
+				if (used[i]) continue
+				used[i] = 1
+				const line: Pt[] = [...list[i]]
+				for (const tail of [true, false]) {
+					for (;;) {
+						const end = tail ? line[line.length - 1] : line[0]
+						const next = ends.get(key(end))?.find((s) => !used[s])
+						if (next === undefined) break
+						used[next] = 1
+						const [q, r] = list[next]
+						const far = key(q) === key(end) ? r : q
+						// ponytail: unshift is O(n) per point; lines are a few hundred points.
+						if (tail) line.push(far)
+						else line.unshift(far)
+					}
+				}
+				const smooth = round(line, line.length > 3 && key(line[0]) === key(line[line.length - 1]))
+				// Draw the runs that are on the green and not thinned out.
+				let run: Pt[] = []
+				const flush = () => {
+					if (run.length > 1) {
+						strip(run, 0.085, 0.025, 0, dark, pts, cols)
+						strip(run, 0.06, 0, 0.004, c, top, topCols)
+					}
+					run = []
+				}
+				for (let s = 0; s < smooth.length - 1; s++) {
+					const a = smooth[s]
+					const d = smooth[s + 1]
+					const mx = (a[0] + d[0]) / 2
+					const my = (a[1] + d[1]) / 2
+					// On a steep bank the lines would touch and merge. Keep every 2nd, 4th,
+					// ... level there, so they stay about 30 cm apart. Powers of two keep
+					// the lines that stay a subset of the ones on gentler ground.
+					const apart = gap / Math.max(Math.hypot(...slope(this.surface, mx, my)), 1e-6)
+					const keep = 2 ** Math.max(0, Math.ceil(Math.log2(0.3 / apart)))
+					// On the green only: they stop at its edge, so never over a bunker.
+					if (signedDist([mx, my], this.hole.outline) > 0 || k % keep !== 0) {
+						flush()
+						continue
+					}
+					if (!run.length) run.push(a)
+					run.push(d)
+				}
+				flush()
+			}
+		}
 		for (const n of top) pts.push(n)
 		for (const n of topCols) cols.push(n)
 	}
