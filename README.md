@@ -39,11 +39,11 @@ pnpm generate-types  # after any change to wrangler.jsonc
 
 ## Leaderboard database
 
-The `DB` binding points at the `lab-zander-wtf` D1 database, the one the game
-used on the lab site, so the scores carry over. For local dev:
+The `DB` binding is the `golf-zander-wtf` D1 database. Its scores were copied
+from `lab-zander-wtf`, the database the game used on the lab site. For local dev:
 
 ```sh
-pnpm exec wrangler d1 migrations apply lab-zander-wtf --local
+pnpm exec wrangler d1 migrations apply golf-zander-wtf --local
 ```
 
 Apply to production with `--remote` before deploying a change that needs it.

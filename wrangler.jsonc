@@ -7,13 +7,12 @@
 		"directory": "./dist",
 		"binding": "ASSETS"
 	},
-	// The leaderboard. Same database the game used on lab.zander.wtf, so its
-	// scores carry over. Schema in migrations/ here.
+	// The leaderboard. Schema in migrations/ here.
 	"d1_databases": [
 		{
 			"binding": "DB",
-			"database_name": "lab-zander-wtf",
-			"database_id": "eb6be640-88f4-43a3-911e-ba40dddc836b",
+			"database_name": "golf-zander-wtf",
+			"database_id": "fddf0f90-c937-4504-81f4-27d13c0f5237",
 			"migrations_dir": "migrations"
 		}
 	],
