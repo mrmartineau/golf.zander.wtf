@@ -1,0 +1,21 @@
+{
+	"launch": "2027-01-01",
+	"cycles": [
+		["birkdale","shinnecock","aronimink","augusta"],
+		["aronimink","shinnecock","augusta","birkdale"],
+		["augusta","aronimink","birkdale","shinnecock"],
+		["augusta","birkdale","aronimink","shinnecock"],
+		["birkdale","shinnecock","augusta","aronimink"],
+		["shinnecock","birkdale","aronimink","augusta"],
+		["shinnecock","augusta","birkdale","aronimink"],
+		["birkdale","aronimink","shinnecock","augusta"],
+		["birkdale","aronimink","shinnecock","augusta"],
+		["shinnecock","aronimink","augusta","birkdale"],
+		["aronimink","shinnecock","birkdale","augusta"],
+		["birkdale","augusta","shinnecock","aronimink"],
+		["augusta","aronimink","birkdale","shinnecock"],
+		["augusta","aronimink","shinnecock","birkdale"],
+		["aronimink","birkdale","shinnecock","augusta"],
+		["aronimink","shinnecock","augusta","birkdale"]
+	]
+}

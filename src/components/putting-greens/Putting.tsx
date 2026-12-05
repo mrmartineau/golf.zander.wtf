@@ -205,7 +205,7 @@ export default function Putting() {
 		scene.load(data, h)
 		const seed = mode() === 'round' ? hash(`${roundSeed()}-${c.id}-${h.n}`) : Math.floor(Math.random() * 1e9)
 		const { pin, ball, distance } = placeHole(h.outline, rng(seed), scene.surface, h.approach)
-		scene.place(pin, ball)
+		scene.place(pin, ball, seed)
 		setMap({ hole: h, ground: scene.ground, pin, start: ball })
 		setBallAt(ball)
 		setTrail([])

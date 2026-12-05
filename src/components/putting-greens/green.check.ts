@@ -1,11 +1,14 @@
 // Run: node --experimental-strip-types src/components/putting-greens/green.check.ts
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, addLidar, chipFor, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, daySeed, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
 const courses: CourseData[] = index.courses.map((c) => ({ ...c, holes: read(`./greens/${c.id}.json`).holes }))
+// Random numbers for checks that don't care which.
+const R = rng(1)
 // Holes whose LiDAR has known gaps, by course: they play on generated contours.
 const GAPS: Record<string, number[]> = {}
 
@@ -43,14 +46,14 @@ const start = placeHole(hole.outline, rng(1))
 assert.ok(Math.abs(stimpDecel(13) - 0.42) < 0.01)
 {
 	const b: Ball = { x: -5, y: 0, vx: 1.83, vy: 0 }
-	assert.equal(simulate(b, flat, [100, 100]), 'stopped')
+	assert.equal(simulate(b, flat, [100, 100], R), 'stopped')
 	const rolled = b.x + 5
 	assert.ok(Math.abs(rolled - 13 * 0.3048) < 0.2, `stimp roll ${rolled}`)
 }
 // speedFor matches: a ball hit for 3 m stops about 3 m away.
 {
 	const b: Ball = { x: 0, y: 0, vx: speedFor(flat, 3), vy: 0 }
-	assert.equal(simulate(b, flat, [100, 100]), 'stopped')
+	assert.equal(simulate(b, flat, [100, 100], R), 'stopped')
 	assert.ok(Math.abs(b.x - 3) < 0.1, `speedFor ${b.x}`)
 }
 // chipFor matches: a pitch carries most of the way, and with average backspin
@@ -62,11 +65,11 @@ for (const d of [5, 15]) {
 		const b: Ball = { x: 0, y: 0, vx: h, vy: 0, vz, spin: i / 20 }
 		let landed = 0
 		for (let t = 0; t < 60 && !landed; t += 1 / 240) {
-			simulate(b, flat, [100, 100], 1 / 240, 1 / 240)
+			simulate(b, flat, [100, 100], R, 1 / 240, 1 / 240)
 			if (b.bounced) landed = b.x
 		}
 		assert.ok(landed / d > 0.75 && landed / d < 0.95, `${lie} ${d} carry ${landed}`)
-		assert.equal(simulate(b, flat, [100, 100]), 'stopped')
+		assert.equal(simulate(b, flat, [100, 100], R), 'stopped')
 		return b.x
 	})
 	const mean = ends.reduce((s, x) => s + x, 0) / ends.length
@@ -78,12 +81,12 @@ for (const d of [5, 15]) {
 {
 	const { h, vz } = chipFor(flat, 10, 'rough')
 	const b: Ball = { x: start.pin[0] - 1, y: start.pin[1], vx: h, vy: 0, vz }
-	assert.notEqual(simulate(b, flat, start.pin), 'holed')
+	assert.notEqual(simulate(b, flat, start.pin, R), 'holed')
 }
 // A chip that comes down in the cup stays in.
 {
 	const b: Ball = { x: start.pin[0], y: start.pin[1], vx: 2, vy: 0, z: 0.01, vz: -3 }
-	assert.equal(simulate(b, flat, start.pin), 'holed')
+	assert.equal(simulate(b, flat, start.pin, R), 'holed')
 }
 // A chip that comes down in water is lost, even with a hop left.
 {
@@ -92,22 +95,22 @@ for (const d of [5, 15]) {
 	const [wx, wy] = h.water[0].reduce(([x, y], p) => [x + p[0] / h.water[0].length, y + p[1] / h.water[0].length], [0, 0])
 	assert.equal(s.lie(wx, wy), 'water', 'water centre')
 	const b: Ball = { x: wx, y: wy, vx: 2, vy: 0, z: 0.01, vz: -5 }
-	assert.equal(step(b, s, [1e3, 1e3], 1 / 240), 'lost', 'lost on landing')
+	assert.equal(step(b, s, [1e3, 1e3], 1 / 240, R), 'lost', 'lost on landing')
 }
 // Cup: a slow ball dead at it drops; a fast one does not.
 {
 	const pin = start.pin
 	const slow: Ball = { x: pin[0] - 1, y: pin[1], vx: speedFor(flat, 1.3), vy: 0 }
-	assert.equal(simulate(slow, flat, pin), 'holed')
+	assert.equal(simulate(slow, flat, pin, R), 'holed')
 	const fast: Ball = { x: pin[0] - 1, y: pin[1] + 0.03, vx: speedFor(flat, 8), vy: 0 }
-	assert.notEqual(simulate(fast, flat, pin), 'holed')
+	assert.notEqual(simulate(fast, flat, pin, R), 'holed')
 }
 // Sloped greens: a ball left on the green settles and never runs forever.
 for (const h of courses[1].holes) {
 	const s = makeSurface('aronimink', h, 12)
 	const { ball } = placeHole(h.outline, rng(7))
 	const b: Ball = { x: ball[0], y: ball[1], vx: 0, vy: 0 }
-	assert.equal(simulate(b, s, [1e3, 1e3]), 'stopped', `hole ${h.n} settles`)
+	assert.equal(simulate(b, s, [1e3, 1e3], R), 'stopped', `hole ${h.n} settles`)
 }
 // LiDAR: the sampler interpolates, and pins go on spots of 3% or less.
 {
@@ -123,9 +126,90 @@ for (const h of courses[1].holes) {
 			const lie = s.lie(...ball)
 			assert.ok((lie === 'fairway' || lie === 'rough') && s.edge(...ball) >= 10 && s.edge(...ball) <= 20, `${c.id} ${h.n} ball starts off the green (${lie})`)
 			const b: Ball = { x: ball[0], y: ball[1], vx: 0, vy: 0 }
-			assert.equal(simulate(b, s, [1e3, 1e3]), 'stopped', `${c.id} ${h.n} ball rests at the start`)
+			assert.equal(simulate(b, s, [1e3, 1e3], R), 'stopped', `${c.id} ${h.n} ball rests at the start`)
 			assert.ok(Math.hypot(b.x - ball[0], b.y - ball[1]) < 0.01, `${c.id} ${h.n} ball stays on its spot`)
 		}
 	}
+}
+// Replay: the same hole seed and shots give the same strokes and finish every
+// time; another seed gives other spin, so the chip finishes somewhere else.
+{
+	const c = courses[0]
+	const h = c.holes[0]
+	const s = makeSurface(c.id, h, c.stimp)
+	const { pin, ball } = placeHole(h.outline, rng(11), s, h.approach)
+	const play = (seed: number) => {
+		const b: Ball = { x: ball[0], y: ball[1], vx: 0, vy: 0 }
+		const path: [Roll, number, number][] = []
+		for (let n = 1; n <= 6; n++) {
+			const to = Math.hypot(pin[0] - b.x, pin[1] - b.y)
+			const shot: Shot = { dir: [(pin[0] - b.x) / to, (pin[1] - b.y) / to], d: to }
+			const rand = strokeRand(seed, n)
+			strike(b, s, shot, rand)
+			const end = simulate(b, s, pin, rand)
+			path.push([end, b.x, b.y])
+			if (end !== 'stopped') break
+		}
+		return path
+	}
+	assert.deepEqual(play(5), play(5), 'same seed, same round')
+	assert.notDeepEqual(play(5)[0], play(6)[0], 'another seed, another chip')
+}
+// A lip-out turns by the stroke's random numbers: same numbers, same line.
+{
+	const pin = start.pin
+	const lip = (rand: () => number) => {
+		const b: Ball = { x: pin[0] - 1, y: pin[1] + 0.03, vx: speedFor(flat, 8), vy: 0 }
+		simulate(b, flat, pin, rand)
+		return [b.x, b.y]
+	}
+	assert.deepEqual(lip(strokeRand(1, 1)), lip(strokeRand(1, 1)), 'same lip-out')
+	assert.notDeepEqual(lip(strokeRand(1, 1)), lip(strokeRand(2, 1)), 'lip-out uses the stroke seed')
+}
+
+// Day numbers follow the local calendar day; day 1 is launch day.
+{
+	const toy: Schedule = { launch: '2027-01-01', cycles: [['a', 'b'], ['c']] }
+	assert.equal(dayNumber(toy, new Date(2026, 11, 31, 23, 59)), 0)
+	assert.equal(dayNumber(toy, new Date(2027, 0, 1, 0, 1)), 1)
+	assert.equal(dayNumber(toy, new Date(2027, 0, 1, 23, 59)), 1)
+	assert.equal(dayNumber(toy, new Date(2027, 2, 29, 12)), 88, 'across a clock change')
+	assert.deepEqual([0, 1, 2, 3, 4].map((d) => courseForDay(toy, d)), [undefined, 'a', 'b', 'c', undefined])
+	// A cycle starts a day early here: its first day has begun somewhere on Earth.
+	assert.deepEqual([[2026, 11, 30], [2026, 11, 31], [2027, 0, 1], [2027, 0, 2]].map(([y, m, d]) => startedCycles(toy, new Date(y, m, d, 12))), [0, 1, 1, 2])
+	assert.notEqual(daySeed(1), daySeed(2))
+}
+// The schedule: courses from the index, none twice in a cycle or two days running.
+{
+	const schedule = read('./schedule.json') as Schedule
+	const ids = new Set(index.courses.map((c) => c.id))
+	for (const [i, cycle] of schedule.cycles.entries()) {
+		assert.ok(cycle.every((id) => ids.has(id)), `cycle ${i + 1}: a course not in the index`)
+		assert.equal(new Set(cycle).size, cycle.length, `cycle ${i + 1}: a course twice`)
+	}
+	const days = schedule.cycles.flat()
+	assert.ok(days.every((id, i) => id !== days[i - 1]), 'a course two days running')
+	// Cycles that have started never change, nor does launch day once it has come.
+	// Checked against next and main's schedules, so it runs locally only.
+	const git = (...args: string[]) => execFileSync('git', args, { cwd: new URL('../../../', import.meta.url), stdio: ['ignore', 'pipe', 'ignore'] }).toString()
+	for (const ref of ['origin/next', 'origin/main']) {
+		try {
+			git('rev-parse', '--verify', ref)
+		} catch {
+			console.warn(`No ${ref}: fetch it so the check can compare the schedule`)
+			continue
+		}
+		let old: Schedule
+		try {
+			old = JSON.parse(git('show', `${ref}:src/components/putting-greens/schedule.json`))
+		} catch {
+			continue // no schedule on that branch yet
+		}
+		const started = startedCycles(old)
+		if (started) assert.equal(schedule.launch, old.launch, `launch day changed from ${ref}`)
+		assert.deepEqual(schedule.cycles.slice(0, started), old.cycles.slice(0, started), `a started cycle changed from ${ref}`)
+	}
+	const left = days.length - Math.max(0, dayNumber(schedule))
+	if (left < 14) console.warn(`The daily schedule runs out in ${left} days: run scripts/putting-greens/schedule.ts`)
 }
 console.log('green.check ok')
