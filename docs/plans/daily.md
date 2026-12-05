@@ -96,11 +96,13 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 - [x] Check: the same shots on the same seed give the same result every time
 
 ### 2. Daily mode
-- [ ] Mode switch: Today, past days, free play
-- [ ] Today: 18 holes on the day's course, day number in the header
-- [ ] Remember the day's first finished round locally; replays marked unranked
-- [ ] Calendar of past days with your score on each
-- [ ] Save an unfinished daily round locally so a reload doesn't lose it
+- [x] Mode switch: Today, past days, free play
+- [x] Today: 18 holes on the day's course, day number in the header
+- [x] Remember the day's first finished round locally; replays marked unranked
+- [x] Calendar of past days with your score on each (the last 28 days)
+- [x] Save an unfinished daily round locally so a reload doesn't lose it.
+      Saved after every shot, ball spot included, so leaving or reloading
+      can't restart a bad hole. Daily rounds post to no board until step 4
 
 ### 3. Usernames and tokens
 - [ ] Migration: `players (id, username COLLATE NOCASE UNIQUE, token_hash,

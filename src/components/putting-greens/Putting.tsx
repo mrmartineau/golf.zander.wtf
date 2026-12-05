@@ -1,7 +1,8 @@
 /** @jsxImportSource solid-js */
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import index from './courses.json'
-import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, addLidar, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
+import schedule from './schedule.json'
+import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
 import { GreenScene, type SlopeStyle } from './scene'
@@ -60,6 +61,40 @@ const store = {
 	},
 }
 
+const json = {
+	get: <T,>(k: string, fallback: T): T => {
+		try {
+			return JSON.parse(store.get(k) ?? '') ?? fallback
+		} catch {
+			return fallback
+		}
+	},
+	set: (k: string, v: unknown) => store.set(k, JSON.stringify(v)),
+}
+
+// --- daily -------------------------------------------------------------------
+const SCHEDULE = schedule as Schedule
+const today = () => dayNumber(SCHEDULE)
+const courseOfDay = (d: number) => COURSES.findIndex((c) => c.id === courseForDay(SCHEDULE, d))
+const launchDate = () => {
+	const [y, m, d] = SCHEDULE.launch.split('-').map(Number)
+	return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
+}
+/**
+ * A daily round as it stands, saved at every stroke and every rest, so a
+ * reload or leaving it loses nothing. `shot` is a stroke still rolling: on
+ * resume it is played again from `spot`, and the seeded physics sends the
+ * ball exactly where it went, so a bad shot can't be taken again.
+ */
+type Progress = { card: (number | null)[]; hole: number; putts: number; spot: Pt; hits: number; shot?: Shot }
+/** The first finished round of a day on this device. Ranked when it was played on the day. */
+type DayResult = { card: number[]; ranked: boolean }
+const sum = (card: (number | null)[]) => card.reduce<number>((s, n) => s + (n ?? 0), 0)
+const parText = (shots: number, holes: number) => {
+	const d = shots - holes * PAR
+	return d > 0 ? `+${d}` : d ? `${d}` : 'E'
+}
+
 function visitorId() {
 	let v = store.get('reactions-visitor')
 	if (!v) {
@@ -73,8 +108,9 @@ export default function Putting() {
 	let host!: HTMLDivElement
 	let root!: HTMLDivElement
 	let scene: GreenScene | undefined
-	const savedCourse = COURSES.findIndex((c) => c.id === store.get('putting-course'))
-	const [courseIdx, setCourseIdx] = createSignal(Math.max(0, savedCourse))
+	// Today's course behind the first pick, else the last one played.
+	const firstCourse = [courseOfDay(today()), COURSES.findIndex((c) => c.id === store.get('putting-course'))].find((i) => i >= 0) ?? 0
+	const [courseIdx, setCourseIdx] = createSignal(firstCourse)
 	const [holeIdx, setHoleIdx] = createSignal(0)
 	const [mode, setMode] = createSignal<Mode>('round')
 	const [putts, setPutts] = createSignal(0)
@@ -151,19 +187,42 @@ export default function Putting() {
 	const [saveError, setSaveError] = createSignal('')
 	let lastSpot: Pt = [0, 0]
 	let noteTimer = 0
+	// The day of a daily round; null for a free round or free play.
+	const [day, setDay] = createSignal<number | null>(null)
+	const [ranked, setRanked] = createSignal(false)
+	// Read from storage again before each use and write, so another tab's rounds aren't lost.
+	const [results, setResults] = createSignal<Record<number, DayResult>>({})
+	const [progress, setProgress] = createSignal<Record<number, Progress>>({})
+	// Today's number, read again whenever the start screen or the menu opens, so a page left open past midnight moves on.
+	const [now, setNow] = createSignal(today())
+	const refresh = () => {
+		setResults(json.get('daily-results', {}))
+		setProgress(json.get('daily-progress', {}))
+		setNow(today())
+	}
+	refresh()
+	const saveProgress = (d: number, p: Progress | null) => {
+		const all = json.get<Record<number, Progress>>('daily-progress', {})
+		if (p) all[d] = p
+		else delete all[d]
+		setProgress(all)
+		json.set('daily-progress', all)
+	}
+	// Strokes struck on this hole (penalties aren't strokes), and a mid-hole spot to go back to.
+	let hits = 0
+	let resume: Progress | null = null
 
 	const course = createMemo(() => COURSES[courseIdx()])
 	// The course being played, once its holes are in: it can lag course() while they load.
 	const [loaded, setLoaded] = createSignal<CourseData | null>(null)
 	const hole = createMemo(() => (loaded()?.id === course().id ? loaded()!.holes[holeIdx()] : undefined))
-	const total = createMemo(() => card().reduce<number>((s, n) => s + (n ?? 0), 0))
+	const total = createMemo(() => sum(card()))
 	const played = createMemo(() => card().filter((n) => n != null).length)
-	const toPar = createMemo(() => total() - played() * PAR)
 	const canMove = () => mode() === 'free' || holed()
 	// Show the Slope tip once the ball sits on the green, when reading the break matters.
 	const slopeTip = () => !slopeSeen() && !slopeOn() && !rolling() && !holed() && putts() > 0 && aim() == null && onGreen()
-	// A round with holes played, or a finished one not yet on the leaderboard.
-	const atRisk = () => mode() === 'round' && ((played() > 0 && !finished()) || (finished() && submitted() !== 'done'))
+	// A free round with holes played, or a finished one not yet on the leaderboard. A daily round is saved as it goes.
+	const atRisk = () => day() == null && mode() === 'round' && ((played() > 0 && !finished()) || (finished() && submitted() !== 'done'))
 	const guard = (run: () => void) => {
 		if (!atRisk()) return run()
 		setAsk(
@@ -214,20 +273,61 @@ export default function Putting() {
 		setHoled(false)
 		setRolling(false)
 		setToPin(distance)
+		hits = 0
+		const back = day() != null && resume?.hole === holeIdx() ? resume : null
+		resume = null
+		if (back) {
+			scene.resume(back.spot, back.hits)
+			hits = back.hits
+			lastSpot = back.spot
+			setBallAt(back.spot)
+			setPutts(back.putts)
+			setToPin(Math.hypot(back.spot[0] - pin[0], back.spot[1] - pin[1]))
+			flash({ text: `Hole ${h.n}: back where you left off, ${back.putts} ${back.putts === 1 ? 'shot' : 'shots'} played`, tone: 'info' }, 3200)
+			// A shot that was still rolling plays out again, to the same finish.
+			if (back.shot) scene.hit(back.shot)
+			return
+		}
 		flash({ text: `Hole ${h.n}${h.name ? ` · ${h.name}` : ''} — ${yd(distance)} from the ${scene.lieAt(ball)}`, tone: 'info' }, 3200)
 	}
 
-	function newRound(idx = courseIdx()) {
+	function startRound(idx: number, seed: number, d: number | null, start = Array<number | null>(HOLES).fill(null)) {
 		setCourseIdx(idx)
 		store.set('putting-course', COURSES[idx].id)
+		setDay(d)
 		setMode('round')
-		setCard(Array(HOLES).fill(null))
-		setRoundSeed(Math.floor(Math.random() * 1e9))
+		setCard(start)
+		setRoundSeed(seed)
 		setFinished(false)
 		setDoneOpen(false)
 		setSubmitted('idle')
-		setHoleIdx(0)
+		setHoleIdx(Math.max(0, start.findIndex((n) => n == null)))
 		setUp()
+	}
+	const newRound = (idx = courseIdx()) => startRound(idx, Math.floor(Math.random() * 1e9), null)
+
+	/** Play a day: carry on from where it was left, or start it. Only the first round finished on the day itself is ranked. */
+	function playDay(d: number) {
+		refresh()
+		const saved = progress()[d]
+		setRanked(d === today() && !results()[d])
+		resume = saved ?? null
+		startRound(courseOfDay(d), daySeed(d), d, saved?.card)
+	}
+
+	// Save the daily round as it stands: with the ball at rest, or with the shot just struck from lastSpot.
+	function keep(shot?: Shot) {
+		const d = day()
+		if (d == null || mode() !== 'round' || finished()) return
+		saveProgress(d, { card: card(), hole: holeIdx(), putts: putts(), spot: lastSpot, hits, shot })
+	}
+	function finishDay(d: number) {
+		saveProgress(d, null)
+		const all = json.get<Record<number, DayResult>>('daily-results', {})
+		// Ranked only if it was started and finished on the day.
+		if (!all[d]) all[d] = { card: card() as number[], ranked: ranked() && d === today() }
+		setResults(all)
+		json.set('daily-results', all)
 	}
 
 	function goHole(i: number) {
@@ -246,14 +346,19 @@ export default function Putting() {
 		if (holeIdx() === HOLES - 1) {
 			setFinished(true)
 			setDoneOpen(true)
-			loadBoard()
-		}
+			const d = day()
+			if (d == null) loadBoard()
+			else finishDay(d)
+		} else keep()
 	}
 
 	onMount(() => {
 		scene = new GreenScene(host, {
 			onLand: playLand,
-			onStroke: (chip) => {
+			onStroke: (chip, shot) => {
+				// Saved before it counts: on resume the shot is struck again, which counts it.
+				keep(shot)
+				hits++
 				if (chip) playChip()
 				else playHit()
 				setPutts((p) => p + 1)
@@ -295,6 +400,7 @@ export default function Putting() {
 				const [x, y] = state === 'lost' ? lastSpot : at
 				setToPin(Math.hypot(x - px, y - py))
 				setBallAt([x, y])
+				keep()
 				if (putts() >= MAX_PUTTS) {
 					scene!.lock()
 					flash({ text: `Picked up: ${MAX_PUTTS}`, tone: 'bad', next: true })
@@ -381,7 +487,9 @@ export default function Putting() {
 			setBoardError(true)
 		}
 	}
-	createEffect(on(menu, (open) => open && loadBoard()))
+	// The menu shows a course board only outside a daily round.
+	createEffect(on(menu, (open) => open && day() == null && loadBoard()))
+	createEffect(on([menu, pick], ([m, p]) => (m || p) && refresh()))
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault()
@@ -449,6 +557,60 @@ export default function Putting() {
 		</div>
 	)
 
+	// A day to play: its number, course and how far you got.
+	const DayButton = (props: { d: number; big?: boolean; onPick: () => void }) => {
+		const c = COURSES[courseOfDay(props.d)]
+		const status = () => {
+			const r = results()[props.d]
+			if (r) return `${sum(r.card)} (${parText(sum(r.card), HOLES)})${props.big ? ' · Replay' : ''}`
+			const p = progress()[props.d]
+			if (p) return `Hole ${p.card.filter((n) => n != null).length + 1} of ${HOLES}`
+			return props.big ? 'Play' : ''
+		}
+		return (
+			<button class="pg-course-btn" classList={{ 'is-on': day() === props.d, 'pg-today': props.big }} type="button" onClick={() => guard(() => { playDay(props.d); props.onPick() })}>
+				<strong>
+					#{props.d}
+					{props.big ? ` · ${c.name}` : ''}
+				</strong>
+				<span class="pg-muted">{props.big ? tagline(c) : c.name}</span>
+				<span>{status()}</span>
+			</button>
+		)
+	}
+	// Today, past days and free play: the start screen and the menu both offer them.
+	const Play = (props: { onPick: () => void }) => {
+		// ponytail: the last 28 days; page back further when a calendar needs it
+		const past = createMemo(() => Array.from({ length: Math.max(0, Math.min(28, now() - 1)) }, (_, i) => now() - 1 - i).filter((d) => courseOfDay(d) >= 0))
+		return (
+			<>
+				<h2>Today</h2>
+				<Show when={now() >= 1 && courseOfDay(now()) >= 0} fallback={<p class="pg-muted">{now() < 1 ? `The daily game starts on ${launchDate()}.` : 'No daily game today.'}</p>}>
+					<DayButton d={now()} big onPick={props.onPick} />
+					<p class="pg-muted">The same course and pins for everyone. Only your first round counts, and it's saved as you go.</p>
+				</Show>
+				<Show when={past().length}>
+					<h2>Past days</h2>
+					<div class="pg-days">
+						<For each={past()}>{(d) => <DayButton d={d} onPick={props.onPick} />}</For>
+					</div>
+				</Show>
+				<h2>Free play</h2>
+				<p class="pg-muted">Any course, a new 18-hole round with new pins.</p>
+				<div class="pg-courses">
+					<For each={COURSES}>
+						{(c, i) => (
+							<button class="pg-course-btn" classList={{ 'is-on': day() == null && mode() === 'round' && i() === courseIdx() }} type="button" onClick={() => guard(() => { newRound(i()); props.onPick() })}>
+								<strong>{c.name}</strong>
+								<span class="pg-muted">{tagline(c)}</span>
+							</button>
+						)}
+					</For>
+				</div>
+			</>
+		)
+	}
+
 	return (
 		<div class="pg" ref={root}>
 			<div class="pg-canvas" ref={host} />
@@ -457,7 +619,9 @@ export default function Putting() {
 				<div class="pg-panel pg-info">
 					<button class="pg-info-open" type="button" onClick={() => setMenu(true)} aria-label="Scorecard, courses and leaderboard">
 						<span class="pg-course">
-							{course().name} <span class="pg-muted">· {tagline(course())}</span>
+							<Show when={day()} fallback={<>{course().name} <span class="pg-muted">· {tagline(course())}</span></>}>
+								{(d) => <>Short Game #{d()} <span class="pg-muted">· {course().name}</span></>}
+							</Show>
 						</span>
 						<strong class="pg-hole">
 							Hole {holeIdx() + 1}
@@ -488,8 +652,11 @@ export default function Putting() {
 					<span class="pg-muted">{putts() === 1 ? 'shot' : 'shots'}</span>
 					<Show when={mode() === 'round'}>
 						<span class="pg-round">
-							Round {total()} <span class="pg-muted">({toPar() > 0 ? `+${toPar()}` : toPar() || 'E'})</span>
+							Round {total()} <span class="pg-muted">({parText(total(), played())})</span>
 						</span>
+						<Show when={day() != null && !ranked()}>
+							<span class="pg-muted">Unranked</span>
+						</Show>
 					</Show>
 					<Show when={mode() === 'free'}>
 						<span class="pg-round pg-muted">Free play</span>
@@ -599,17 +766,8 @@ export default function Putting() {
 						<a href="https://github.com/mrmartineau/golf.zander.wtf">on GitHub</a>.{' '}
 						<a href="/v1">Play the old version</a>.
 					</p>
-					<div class="pg-courses">
-						<For each={COURSES}>
-							{(c, i) => (
-								<button class="pg-course-btn" classList={{ 'is-on': i() === courseIdx() }} type="button" onClick={() => { newRound(i()); donePick() }}>
-									<strong>{c.name}</strong>
-									<span class="pg-muted">{tagline(c)}</span>
-								</button>
-							)}
-						</For>
-					</div>
-					<p class="pg-muted">Each hole starts off the green: pitch it on, then putt out. Par is 54 for 18 holes. Can you break it? Finish a round to get on the leaderboard, then go for the top spot.</p>
+					<p class="pg-muted">Each hole starts off the green: pitch it on, then putt out. Par is 54 for 18 holes. Can you break it?</p>
+					<Play onPick={donePick} />
 					<p class="pg-pick-tip">
 						<i class="ph ph-arrows-down-up" aria-hidden="true" />
 						<span>
@@ -674,8 +832,9 @@ export default function Putting() {
 							<AccordionTrigger>Rounds and free play</AccordionTrigger>
 							<AccordionContent>
 						<ul>
-							<li>Picking a course in the Scorecard starts an 18-hole round. Finish it to post your score to the leaderboard.</li>
-							<li>Free play lets you jump to any hole and get a new ball position. Free play scores don't count.</li>
+							<li>Today: everyone plays the same course and pins. Only your first round counts. It's saved after every shot, so you can leave and come back.</li>
+							<li>Past days: play any earlier day. Those rounds are unranked.</li>
+							<li>Free play: pick any course for an 18-hole round with new pins, or jump to any hole to practise.</li>
 						</ul>
 							</AccordionContent>
 						</AccordionItem>
@@ -740,37 +899,29 @@ export default function Putting() {
 					</button>
 				</DialogHeader>
 				<DialogBody>
-					<div class="pg-courses">
-						<For each={COURSES}>
-							{(c, i) => (
-								<button class="pg-course-btn" classList={{ 'is-on': i() === courseIdx() }} type="button" onClick={() => guard(() => { newRound(i()); setMenu(false) })}>
-									<strong>{c.name}</strong>
-									<span class="pg-muted">{tagline(c)}</span>
-								</button>
-							)}
-						</For>
-					</div>
-					<p class="pg-muted">Picking a course starts a new 18-hole round. Fewest shots wins.</p>
+					<Show when={mode() === 'round'}>
+						<h2>This round</h2>
+						<Card />
+					</Show>
 
-					<h2>Free play</h2>
+					<Play onPick={() => setMenu(false)} />
+
+					<h2>Practice</h2>
 					<p class="pg-muted">Jump to any hole on {course().name}. Scores aren't kept.</p>
 					<div class="pg-holes">
 						<For each={hole() ? loaded()!.holes : []}>
 							{(h, i) => (
-								<button class="pg-hole-btn" classList={{ 'is-on': mode() === 'free' && i() === holeIdx() }} type="button" title={h.name} onClick={() => guard(() => { setMode('free'); setFinished(false); setDoneOpen(false); setHoleIdx(i()); setUp(); setMenu(false) })}>
+								<button class="pg-hole-btn" classList={{ 'is-on': mode() === 'free' && i() === holeIdx() }} type="button" title={h.name} onClick={() => guard(() => { setDay(null); setMode('free'); setFinished(false); setDoneOpen(false); setHoleIdx(i()); setUp(); setMenu(false) })}>
 									{h.n}
 								</button>
 							)}
 						</For>
 					</div>
 
-					<Show when={mode() === 'round'}>
-						<h2>This round</h2>
-						<Card />
+					<Show when={day() == null}>
+						<h2>Leaderboard · {course().name}</h2>
+						<Board />
 					</Show>
-
-					<h2>Leaderboard · {course().name}</h2>
-					<Board />
 					<p class="pg-credit pg-muted">
 						Green shapes, bunkers and trees © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.{' '}
 						{course().id === 'birkdale' ? (
@@ -787,7 +938,8 @@ export default function Putting() {
 			<Dialog open={doneOpen()} onClose={() => setDoneOpen(false)} closedby="closerequest" class="pg-dlg" aria-labelledby="pg-done-title">
 				<DialogHeader>
 					<DialogTitle id="pg-done-title">
-						{course().name}: {total()} shots <span class="pg-muted">({toPar() > 0 ? `+${toPar()}` : toPar() || 'E'})</span>
+						{day() ? `Short Game #${day()} · ` : ''}
+						{course().name}: {total()} shots <span class="pg-muted">({parText(total(), played())})</span>
 					</DialogTitle>
 					<button class="zui-button zui-button-variant-ghost zui-button-icon zui-dialog-close" type="button" onClick={() => setDoneOpen(false)} aria-label="Close">
 						<i class="ph ph-x" aria-hidden="true" />
@@ -795,32 +947,37 @@ export default function Putting() {
 				</DialogHeader>
 				<DialogBody>
 					<Card />
-					<Show
-						when={submitted() !== 'done'}
-						fallback={<p>Saved. Here's how it stacks up:</p>}
-					>
-						<form class="pg-submit" onSubmit={submit}>
-							<label for="pg-name">Name for the leaderboard</label>
-							<div class="pg-submit-row">
-								<input id="pg-name" class="zui-input" maxLength={20} required value={name()} onInput={(e) => setName(e.currentTarget.value)} autocomplete="nickname" />
-								<button class="zui-button zui-button-color-accent" type="submit" disabled={submitted() === 'sending'}>
-									Submit
-								</button>
-							</div>
-							<Show when={submitted() === 'error'}>
-								<p class="pg-error">{saveError() || "Couldn't save the score. Try again."}</p>
-							</Show>
-						</form>
+					<Show when={day() != null}>
+						<p>{ranked() ? "That's your round for today." : 'Unranked: only the first round finished on the day counts.'}</p>
 					</Show>
-					<h2>Leaderboard</h2>
-					<Board />
+					<Show when={day() == null}>
+						<Show
+							when={submitted() !== 'done'}
+							fallback={<p>Saved. Here's how it stacks up:</p>}
+						>
+							<form class="pg-submit" onSubmit={submit}>
+								<label for="pg-name">Name for the leaderboard</label>
+								<div class="pg-submit-row">
+									<input id="pg-name" class="zui-input" maxLength={20} required value={name()} onInput={(e) => setName(e.currentTarget.value)} autocomplete="nickname" />
+									<button class="zui-button zui-button-color-accent" type="submit" disabled={submitted() === 'sending'}>
+										Submit
+									</button>
+								</div>
+								<Show when={submitted() === 'error'}>
+									<p class="pg-error">{saveError() || "Couldn't save the score. Try again."}</p>
+								</Show>
+							</form>
+						</Show>
+						<h2>Leaderboard</h2>
+						<Board />
+					</Show>
 				</DialogBody>
 				<DialogFooter>
 					<button class="zui-button zui-button-variant-outline" type="button" onClick={() => { setDoneOpen(false); setMenu(true) }}>
-						Another course
+						{day() ? 'Past days' : 'Another course'}
 					</button>
-					<button class="zui-button" type="button" onClick={() => guard(() => newRound())}>
-						Play {course().name} again
+					<button class="zui-button" type="button" onClick={() => guard(() => { const d = day(); if (d) playDay(d); else newRound() })}>
+						{day() ? 'Play it again, unranked' : `Play ${course().name} again`}
 					</button>
 				</DialogFooter>
 			</Dialog>

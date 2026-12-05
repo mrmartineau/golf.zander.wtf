@@ -3,7 +3,9 @@
 Short Game: a 3D pitch-and-putt game (Solid + Three.js) on the real greens of the
 2026 majors — Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale.
 Each hole starts 10–20 m off the green: pitch it on, with random backspin, then
-putt out. 18-hole rounds with a shared leaderboard, and free play.
+putt out. A daily game: the same course and pins for everyone each day, with
+past days to play again. Free play on any course, with a shared leaderboard
+per course.
 
 Formerly Putting Greens on lab.zander.wtf.
 
