@@ -655,6 +655,12 @@ export class GreenScene {
 		this.frameAddress(true)
 	}
 
+	/** Back to a saved spot mid-hole. `strokes` already struck, so the next one gets the same random numbers. */
+	resume(spot: Pt, strokes: number) {
+		this.strokes = strokes
+		this.setBall(spot)
+	}
+
 	setBall([x, y]: Pt) {
 		this.state = { x, y, vx: 0, vy: 0 }
 		this.rolling = false
