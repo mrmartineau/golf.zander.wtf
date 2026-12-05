@@ -43,7 +43,7 @@ work (`courses.md`); this runs fine on the 4 courses we have.
   - **Points**: each day, points = the share of the field you beat (0–100),
     summed over the period
   - **Best of**: best 5 of 7 days for the week, best 20 for the month
-    (year to decide: best 250 matches the week and month's ~70%)
+    and best 250 for the year (all about 70% of days)
   - **Every day**: only players who played every day of the period, ranked
     by total strokes
 - Weeks start on Monday. Finished periods never change, so cache them.
@@ -112,7 +112,7 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 
 ### 6. Period leaderboards
 - [ ] Points query (share of field beaten, summed)
-- [ ] Best-of query (best 5 of 7, best 20 of month, year TBD)
+- [ ] Best-of query (best 5 of 7, best 20 of month, best 250 of year)
 - [ ] Every-day query
 - [ ] `GET /api/boards?period=week|month|year&list=points|best|everyday`
 - [ ] Cache finished periods
