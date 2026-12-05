@@ -324,8 +324,9 @@ export default function Putting() {
 	function finishDay(d: number) {
 		saveProgress(d, null)
 		const all = json.get<Record<number, DayResult>>('daily-results', {})
-		// Ranked only if it was started and finished on the day.
-		if (!all[d]) all[d] = { card: card() as number[], ranked: ranked() && d === today() }
+		// Ranked only if it's the day's first finished round, started and finished on the day.
+		setRanked(!all[d] && ranked() && d === today())
+		if (!all[d]) all[d] = { card: card() as number[], ranked: ranked() }
 		setResults(all)
 		json.set('daily-results', all)
 	}
@@ -490,6 +491,9 @@ export default function Putting() {
 	// The menu shows a course board only outside a daily round.
 	createEffect(on(menu, (open) => open && day() == null && loadBoard()))
 	createEffect(on([menu, pick], ([m, p]) => (m || p) && refresh()))
+	// A start screen left open past midnight moves on to the new day.
+	const dayTimer = setInterval(() => setNow(today()), 60_000)
+	onCleanup(() => clearInterval(dayTimer))
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault()
