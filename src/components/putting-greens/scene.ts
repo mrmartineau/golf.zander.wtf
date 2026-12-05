@@ -891,9 +891,9 @@ export class GreenScene {
 				const sx = -uy
 				const sy = ux
 				const arrow = (grow: number, lift: number, col: THREE.Color) => {
-					const w = 0.045 + grow
-					const hw = 0.16 + grow * 1.6
-					const head = 0.28 + grow * 1.6
+					const w = 0.027 + grow
+					const hw = 0.105 + grow * 1.6
+					const head = 0.2 + grow * 1.6
 					const bx = x - ux * grow
 					const by = y - uy * grow
 					const nx = ex - ux * head + ux * grow * 0.5
@@ -917,7 +917,7 @@ export class GreenScene {
 					tri(p2, p4, p3)
 					tri([nx + sx * hw, ny + sy * hw], [nx - sx * hw, ny - sy * hw], [tx, ty])
 				}
-				arrow(0.025, 0, dark) // outline
+				arrow(0.015, 0, dark) // outline
 				arrow(0, 0.004, c)
 			}
 	}
@@ -1086,8 +1086,8 @@ export class GreenScene {
 				let run: Pt[] = []
 				const flush = () => {
 					if (run.length > 1) {
-						strip(run, 0.085, 0.025, 0, dark, pts, cols)
-						strip(run, 0.06, 0, 0.004, c, top, topCols)
+						strip(run, 0.042, 0.015, 0, dark, pts, cols)
+						strip(run, 0.027, 0, 0.004, c, top, topCols)
 					}
 					run = []
 				}
