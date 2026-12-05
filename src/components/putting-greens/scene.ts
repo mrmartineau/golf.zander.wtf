@@ -58,7 +58,7 @@ export type SlopeStyle = 'arrows' | 'contours'
 
 export interface SceneEvents {
 	/** The player struck a putt, or a chip from off the green. */
-	onStroke(chip: boolean): void
+	onStroke(chip: boolean, shot: Shot): void
 	/** A chip came down, falling at `speed` m/s. */
 	onLand(speed: number): void
 	/** The ball finished rolling. */
@@ -759,13 +759,14 @@ export class GreenScene {
 		tag.style.translate = `${at.x}px ${at.y}px`
 	}
 
-	private hit(shot: Shot) {
+	/** Strike the ball. The game calls it to play a saved shot again after a reload. */
+	hit(shot: Shot) {
 		this.rand = strokeRand(this.seed, ++this.strokes)
 		this.rollTime = 0
 		const chip = strike(this.state, this.surface, shot, this.rand)
 		this.rolling = true
 		this.canPutt = false
-		this.events.onStroke(chip)
+		this.events.onStroke(chip, shot)
 		this.wake()
 	}
 

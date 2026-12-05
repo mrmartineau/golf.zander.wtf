@@ -2,7 +2,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import index from './courses.json'
 import schedule from './schedule.json'
-import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, addLidar, courseForDay, dayNumber, daySeed, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
+import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
 import { GreenScene, type SlopeStyle } from './scene'
@@ -74,15 +74,19 @@ const json = {
 
 // --- daily -------------------------------------------------------------------
 const SCHEDULE = schedule as Schedule
-// Read when used, so a page left open past midnight moves on at its next pick.
 const today = () => dayNumber(SCHEDULE)
 const courseOfDay = (d: number) => COURSES.findIndex((c) => c.id === courseForDay(SCHEDULE, d))
 const launchDate = () => {
 	const [y, m, d] = SCHEDULE.launch.split('-').map(Number)
 	return new Date(y, m - 1, d).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })
 }
-/** A daily round as it stood after the last shot, so a reload or leaving it loses nothing. */
-type Progress = { card: (number | null)[]; hole: number; putts: number; spot: Pt; hits: number }
+/**
+ * A daily round as it stands, saved at every stroke and every rest, so a
+ * reload or leaving it loses nothing. `shot` is a stroke still rolling: on
+ * resume it is played again from `spot`, and the seeded physics sends the
+ * ball exactly where it went, so a bad shot can't be taken again.
+ */
+type Progress = { card: (number | null)[]; hole: number; putts: number; spot: Pt; hits: number; shot?: Shot }
 /** The first finished round of a day on this device. Ranked when it was played on the day. */
 type DayResult = { card: number[]; ranked: boolean }
 const sum = (card: (number | null)[]) => card.reduce<number>((s, n) => s + (n ?? 0), 0)
@@ -186,10 +190,19 @@ export default function Putting() {
 	// The day of a daily round; null for a free round or free play.
 	const [day, setDay] = createSignal<number | null>(null)
 	const [ranked, setRanked] = createSignal(false)
-	const [results, setResults] = createSignal(json.get<Record<number, DayResult>>('daily-results', {}))
-	const [progress, setProgress] = createSignal(json.get<Record<number, Progress>>('daily-progress', {}))
+	// Read from storage again before each use and write, so another tab's rounds aren't lost.
+	const [results, setResults] = createSignal<Record<number, DayResult>>({})
+	const [progress, setProgress] = createSignal<Record<number, Progress>>({})
+	// Today's number, read again whenever the start screen or the menu opens, so a page left open past midnight moves on.
+	const [now, setNow] = createSignal(today())
+	const refresh = () => {
+		setResults(json.get('daily-results', {}))
+		setProgress(json.get('daily-progress', {}))
+		setNow(today())
+	}
+	refresh()
 	const saveProgress = (d: number, p: Progress | null) => {
-		const all = { ...progress() }
+		const all = json.get<Record<number, Progress>>('daily-progress', {})
 		if (p) all[d] = p
 		else delete all[d]
 		setProgress(all)
@@ -261,7 +274,7 @@ export default function Putting() {
 		setRolling(false)
 		setToPin(distance)
 		hits = 0
-		const back = resume?.hole === holeIdx() ? resume : null
+		const back = day() != null && resume?.hole === holeIdx() ? resume : null
 		resume = null
 		if (back) {
 			scene.resume(back.spot, back.hits)
@@ -271,6 +284,8 @@ export default function Putting() {
 			setPutts(back.putts)
 			setToPin(Math.hypot(back.spot[0] - pin[0], back.spot[1] - pin[1]))
 			flash({ text: `Hole ${h.n}: back where you left off, ${back.putts} ${back.putts === 1 ? 'shot' : 'shots'} played`, tone: 'info' }, 3200)
+			// A shot that was still rolling plays out again, to the same finish.
+			if (back.shot) scene.hit(back.shot)
 			return
 		}
 		flash({ text: `Hole ${h.n}${h.name ? ` · ${h.name}` : ''} — ${yd(distance)} from the ${scene.lieAt(ball)}`, tone: 'info' }, 3200)
@@ -293,22 +308,24 @@ export default function Putting() {
 
 	/** Play a day: carry on from where it was left, or start it. Only the first round finished on the day itself is ranked. */
 	function playDay(d: number) {
+		refresh()
 		const saved = progress()[d]
 		setRanked(d === today() && !results()[d])
 		resume = saved ?? null
 		startRound(courseOfDay(d), daySeed(d), d, saved?.card)
 	}
 
-	// Save the daily round as it stands: called with the ball at rest.
-	function keep() {
+	// Save the daily round as it stands: with the ball at rest, or with the shot just struck from lastSpot.
+	function keep(shot?: Shot) {
 		const d = day()
 		if (d == null || mode() !== 'round' || finished()) return
-		saveProgress(d, { card: card(), hole: holeIdx(), putts: putts(), spot: lastSpot, hits })
+		saveProgress(d, { card: card(), hole: holeIdx(), putts: putts(), spot: lastSpot, hits, shot })
 	}
 	function finishDay(d: number) {
 		saveProgress(d, null)
-		if (results()[d]) return
-		const all = { ...results(), [d]: { card: card() as number[], ranked: ranked() } }
+		const all = json.get<Record<number, DayResult>>('daily-results', {})
+		// Ranked only if it was started and finished on the day.
+		if (!all[d]) all[d] = { card: card() as number[], ranked: ranked() && d === today() }
 		setResults(all)
 		json.set('daily-results', all)
 	}
@@ -338,7 +355,9 @@ export default function Putting() {
 	onMount(() => {
 		scene = new GreenScene(host, {
 			onLand: playLand,
-			onStroke: (chip) => {
+			onStroke: (chip, shot) => {
+				// Saved before it counts: on resume the shot is struck again, which counts it.
+				keep(shot)
 				hits++
 				if (chip) playChip()
 				else playHit()
@@ -468,7 +487,9 @@ export default function Putting() {
 			setBoardError(true)
 		}
 	}
-	createEffect(on(menu, (open) => open && loadBoard()))
+	// The menu shows a course board only outside a daily round.
+	createEffect(on(menu, (open) => open && day() == null && loadBoard()))
+	createEffect(on([menu, pick], ([m, p]) => (m || p) && refresh()))
 
 	async function submit(e: SubmitEvent) {
 		e.preventDefault()
@@ -559,20 +580,19 @@ export default function Putting() {
 	}
 	// Today, past days and free play: the start screen and the menu both offer them.
 	const Play = (props: { onPick: () => void }) => {
-		const t = today()
 		// ponytail: the last 28 days; page back further when a calendar needs it
-		const past = Array.from({ length: Math.max(0, Math.min(28, t - 1)) }, (_, i) => t - 1 - i).filter((d) => courseOfDay(d) >= 0)
+		const past = createMemo(() => Array.from({ length: Math.max(0, Math.min(28, now() - 1)) }, (_, i) => now() - 1 - i).filter((d) => courseOfDay(d) >= 0))
 		return (
 			<>
 				<h2>Today</h2>
-				<Show when={t >= 1 && courseOfDay(t) >= 0} fallback={<p class="pg-muted">{t < 1 ? `The daily game starts on ${launchDate()}.` : 'No daily game today.'}</p>}>
-					<DayButton d={t} big onPick={props.onPick} />
+				<Show when={now() >= 1 && courseOfDay(now()) >= 0} fallback={<p class="pg-muted">{now() < 1 ? `The daily game starts on ${launchDate()}.` : 'No daily game today.'}</p>}>
+					<DayButton d={now()} big onPick={props.onPick} />
 					<p class="pg-muted">The same course and pins for everyone. Only your first round counts, and it's saved as you go.</p>
 				</Show>
-				<Show when={past.length}>
+				<Show when={past().length}>
 					<h2>Past days</h2>
 					<div class="pg-days">
-						<For each={past}>{(d) => <DayButton d={d} onPick={props.onPick} />}</For>
+						<For each={past()}>{(d) => <DayButton d={d} onPick={props.onPick} />}</For>
 					</div>
 				</Show>
 				<h2>Free play</h2>
