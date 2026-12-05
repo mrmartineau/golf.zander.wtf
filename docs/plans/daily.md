@@ -105,14 +105,19 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       can't restart a bad hole. Daily rounds post to no board until step 4
 
 ### 3. Usernames and tokens
-- [ ] Migration: `players (id, username COLLATE NOCASE UNIQUE, token_hash,
-      country, created_at)`
-- [ ] `POST /api/players` claim a name, returns the token once
-- [ ] Auth by `Authorization: Bearer <token>` on score posts
-- [ ] Name picker on first finish; check availability as they type
-- [ ] Transfer link and QR code; `/claim` page signs the device in
-- [ ] Regenerate token
-- [ ] Migration: `player_visitors (visitor PRIMARY KEY, player_id)`; claiming
+- [x] Migration: `players (id, username COLLATE NOCASE UNIQUE, token_hash,
+      country, created_at)` (`0003_players.sql`)
+- [x] `POST /api/players` claim a name, returns the token once.
+      `GET /api/players?name=` says if a name is free
+- [x] Auth by `Authorization: Bearer <token>`: `playerFrom` in
+      `src/lib/players.ts`. `GET /api/players/me` uses it now; the daily
+      score post uses it in step 4
+- [x] Name picker on first finish; check availability as they type. Also
+      under Player in the menu, for anyone who skips it
+- [x] Transfer link and QR code; `/claim` page signs the device in. It asks
+      first, and warns when the device already has another player
+- [x] Regenerate token (`POST /api/players/token`)
+- [x] Migration: `player_visitors (visitor PRIMARY KEY, player_id)`; claiming
       a name links the device's visitor id
 
 ### 4. Daily leaderboard

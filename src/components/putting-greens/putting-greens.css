@@ -667,3 +667,10 @@
 	font-family: var(--font-code);
 	text-align: center;
 }
+.pg-qr {
+	display: block;
+	width: 10rem;
+	aspect-ratio: 1;
+	margin-block: var(--space-2xs);
+	image-rendering: pixelated;
+}

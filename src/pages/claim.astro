@@ -1,0 +1,71 @@
+---
+// Signs this device in as a daily game player, from the link another device
+// shows under "Play on another device". The token is in the fragment, so it
+// never reaches the server's logs; the script checks it with /api/players/me.
+import Layout from '../layouts/Layout.astro'
+---
+
+<Layout title="Short Game: play on this device" description="Sign in to Short Game on this device." noindex>
+	<main class="pg-claim zui-card">
+		<h1>Play on this device</h1>
+		<p id="claim-status" aria-live="polite">Checking the link…</p>
+		<button id="claim-go" class="zui-button zui-button-color-accent" type="button" hidden>Play as this player</button>
+		<a id="claim-play" class="zui-button" href="/" hidden>Play Short Game</a>
+	</main>
+</Layout>
+
+<script>
+	import { loadPlayer, savePlayer } from '../components/putting-greens/player'
+
+	const status = document.getElementById('claim-status')!
+	const go = document.getElementById('claim-go') as HTMLButtonElement
+	const play = document.getElementById('claim-play')!
+	const token = location.hash.slice(1)
+	// Out of the address bar and history, so it isn't shared by accident.
+	history.replaceState(null, '', location.pathname)
+
+	const done = (text: string) => {
+		status.textContent = text
+		go.hidden = true
+		play.hidden = false
+	}
+
+	async function check() {
+		if (!token) return done('This link has no sign-in code. Copy it again from your other device.')
+		const r = await fetch('/api/players/me', { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
+		if (!r) return (status.textContent = "Couldn't reach the server. Reload to try again.")
+		if (!r.ok) return done('This link no longer works. Make a new one on your other device.')
+		const { name } = (await r.json()) as { name: string }
+		const now = loadPlayer()
+		if (now?.token === token) return done(`This device already plays as ${name}.`)
+		status.textContent = now
+			? `This device plays as ${now.name}. Switch to ${name}? You can only get ${now.name} back with a link from a device that still has it.`
+			: `Play as ${name} on this device?`
+		go.textContent = `Play as ${name}`
+		go.hidden = false
+		go.onclick = () => {
+			savePlayer({ name, token })
+			done(`You're ${name} on this device.`)
+		}
+	}
+	check()
+</script>
+
+<style>
+	.pg-claim {
+		display: grid;
+		gap: var(--space-xs);
+		justify-items: start;
+		width: min(30rem, 100% - 2 * var(--space-sm));
+		margin: var(--space-xl) auto;
+		padding: var(--space-md);
+		color: var(--color-text);
+	}
+	.pg-claim h1 {
+		margin: 0;
+		font-size: var(--step-2);
+	}
+	.pg-claim p {
+		margin: 0;
+	}
+</style>
