@@ -20,8 +20,10 @@ Formerly Putting Greens on lab.zander.wtf.
 ```
 src/
   components/putting-greens/  The game
+  components/putting-greens-v1/  The game before v2, frozen (played at /v1)
   layouts/Layout.astro        Shell — ZUI CSS, theme tokens, footer
   pages/index.astro           The game page
+  pages/v1.astro              The v1 game page (noindex)
   pages/api/putting-scores.ts Leaderboard API (D1, binding DB)
 migrations/                   D1 schema for the leaderboard
 docs/plans/                   Plans for upcoming work
@@ -33,7 +35,7 @@ scripts/putting-greens/       Data fetch scripts
 ```sh
 pnpm dev             # local dev server
 pnpm build           # build to dist/
-pnpm check           # placement and physics checks
+pnpm check           # placement and physics checks (current game only)
 pnpm preview         # build and run the Worker locally
 pnpm generate-types  # after any change to wrangler.jsonc
 ```

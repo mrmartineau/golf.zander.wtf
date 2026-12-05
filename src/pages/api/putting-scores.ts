@@ -1,11 +1,12 @@
-// Short Game leaderboard, in the golf-zander-wtf D1 database (DB, schema in
-// migrations/). GET ?course= returns the best rounds; POST saves a round and
-// returns the board.
+// Short Game per-course leaderboard, in the golf-zander-wtf D1 database (DB,
+// schema in migrations/). GET ?course= returns the best rounds; POST saves a
+// round and returns the board. Its rules version comes from the frozen v1
+// game: once the daily ships, only /v1 posts here (docs/plans/v2.md).
 // ponytail: the client reports its own putts, so a determined cheat can post
 // any valid card. Add a signed round token or server replay if that happens.
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
-import { RULES_VERSION as VERSION } from '../../components/putting-greens/green'
+import { RULES_VERSION as VERSION } from '../../components/putting-greens-v1/green'
 
 export const prerender = false
 
