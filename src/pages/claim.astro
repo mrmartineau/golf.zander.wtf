@@ -15,7 +15,7 @@ import Layout from '../layouts/Layout.astro'
 </Layout>
 
 <script>
-	import { loadPlayer, savePlayer } from '../components/putting-greens/player'
+	import { clearNext, loadPlayer, savePlayer } from '../components/putting-greens/player'
 
 	const status = document.getElementById('claim-status')!
 	const go = document.getElementById('claim-go') as HTMLButtonElement
@@ -64,6 +64,8 @@ import Layout from '../layouts/Layout.astro'
 			const still = await whose()
 			go.disabled = false
 			if (!still) return
+			// A token still waiting from an unfinished claim here must not take over later.
+			clearNext()
 			if (savePlayer({ name: still, token })) done(`You're ${still} on this device.`)
 			else status.textContent = "This browser won't save it (a private window?). Open the link in a normal window."
 		}

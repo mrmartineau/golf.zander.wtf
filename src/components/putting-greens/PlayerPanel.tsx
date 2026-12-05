@@ -1,12 +1,29 @@
 import { Show, createEffect, createSignal, createUniqueId, onCleanup } from 'solid-js'
 import { encode } from 'uqr'
-import { KEY, type Player, claimLink, clearPlayer, loadPlayer, nameError, savePlayer } from './player'
+import { KEY, type Player, claimLink, clearNext, clearPlayer, loadPlayer, nameError, nextToken, savePlayer, waitingToken } from './player'
 
 // One player per device, shared by every panel on the page, and kept in step
 // with other tabs: /claim or a new link in another tab changes it.
 const [player, setPlayer] = createSignal<Player | null>(loadPlayer())
 addEventListener('storage', (e) => e.key === KEY && setPlayer(loadPlayer()))
 export { player }
+
+function adopt(p: Player) {
+	savePlayer(p)
+	clearNext()
+	setPlayer(p)
+}
+
+/** Takes the waiting token if the server already has it: a claim or new link whose reply was lost. */
+async function settle() {
+	const token = waitingToken()
+	if (!token) return false
+	const r = await fetch('/api/players/me', { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
+	if (!r?.ok) return false
+	adopt({ name: ((await r.json()) as { name: string }).name, token })
+	return true
+}
+settle()
 
 const error = async (r: Response) => ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Something went wrong. Try again.'
 
@@ -56,15 +73,15 @@ function PickName(props: { visitor: string }) {
 		setSending(true)
 		setFailed('')
 		try {
-			const r = await fetch('/api/players', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name(), visitor: props.visitor }) })
-			if (!r.ok) {
-				if (r.status === 409) setFree(false)
-				else setFailed(await error(r))
+			const token = nextToken()
+			const r = await fetch('/api/players', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name(), visitor: props.visitor, token }) })
+			if (r.ok) return adopt({ name: name(), token })
+			// Taken, unless an earlier try with this token got the name and its reply was lost.
+			if (r.status === 409) {
+				if (!(await settle())) setFree(false)
 				return
 			}
-			const p = (await r.json()) as Player
-			savePlayer(p)
-			setPlayer(p)
+			setFailed(await error(r))
 		} catch {
 			setFailed("Couldn't reach the server. Try again.")
 		} finally {
@@ -119,18 +136,25 @@ function Signed(props: { player: Player }) {
 	async function newLink() {
 		setRenew('sending')
 		try {
-			const r = await fetch('/api/players/token', { method: 'POST', headers: { authorization: `Bearer ${props.player.token}` } })
-			// Another device made a new link, so this one is signed out.
+			const token = nextToken()
+			const r = await fetch('/api/players/token', {
+				method: 'POST',
+				headers: { authorization: `Bearer ${props.player.token}`, 'content-type': 'application/json' },
+				body: JSON.stringify({ token }),
+			})
+			if (r.ok) {
+				adopt({ name: props.player.name, token })
+				setRenew(null)
+				return
+			}
+			// The old token is dead: an earlier try worked and its reply was lost, or another device made a new link.
 			if (r.status === 401) {
+				if (await settle()) return setRenew(null)
 				clearPlayer()
 				setPlayer(null)
 				return
 			}
-			if (!r.ok) throw new Error()
-			const p = (await r.json()) as Player
-			savePlayer(p)
-			setPlayer(p)
-			setRenew(null)
+			throw new Error()
 		} catch {
 			setRenew('error')
 		}

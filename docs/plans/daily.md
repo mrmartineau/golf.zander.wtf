@@ -107,8 +107,9 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 ### 3. Usernames and tokens
 - [x] Migration: `players (id, username COLLATE NOCASE UNIQUE, token_hash,
       country, created_at)` (`0003_players.sql`)
-- [x] `POST /api/players` claim a name, returns the token once.
-      `GET /api/players?name=` says if a name is free
+- [x] `POST /api/players` claim a name. The device makes the token and
+      keeps it until the server confirms, so a lost reply can't lose the
+      player. `GET /api/players?name=` says if a name is free
 - [x] Auth by `Authorization: Bearer <token>`: `playerFrom` in
       `src/lib/players.ts`; `GET /api/players/me` uses it now
 - [ ] Auth on the daily score post (step 4)

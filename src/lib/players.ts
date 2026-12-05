@@ -1,11 +1,6 @@
-// Server side of the daily game's players (src/pages/api/players*). A token is
-// 32 random bytes, base64url. The database keeps only its SHA-256.
+// Server side of the daily game's players (src/pages/api/players*). The device
+// makes its token (see player.ts); the database keeps only its SHA-256.
 export const json = (body: unknown, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
-
-export function newToken() {
-	const bytes = crypto.getRandomValues(new Uint8Array(32))
-	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
-}
 
 export async function hashToken(token: string) {
 	const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token))

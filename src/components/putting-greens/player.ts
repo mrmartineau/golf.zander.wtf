@@ -21,33 +21,66 @@ export function nameError(name: string): string | null {
 }
 
 export type Player = { name: string; token: string }
+/** 32 random bytes, base64url. The device makes its own token; the server keeps only its SHA-256. */
+export const TOKEN = /^[A-Za-z0-9_-]{43}$/
+const NEXT = 'player-next'
+
+// Storage can be blocked (private window). Then the player lasts for this page only.
+const store = {
+	get: (k: string) => {
+		try {
+			return localStorage.getItem(k)
+		} catch {
+			return null
+		}
+	},
+	set: (k: string, v: string) => {
+		try {
+			localStorage.setItem(k, v)
+			return true
+		} catch {
+			return false
+		}
+	},
+	remove: (k: string) => {
+		try {
+			localStorage.removeItem(k)
+		} catch {
+			// Nothing was saved.
+		}
+	},
+}
 
 export function loadPlayer(): Player | null {
 	try {
-		const p = JSON.parse(localStorage.getItem(KEY) ?? 'null')
+		const p = JSON.parse(store.get(KEY) ?? 'null')
 		return typeof p?.name === 'string' && typeof p?.token === 'string' ? p : null
 	} catch {
 		return null
 	}
 }
 
-/** False when storage is blocked (private window): signed in for this page only. */
-export function clearPlayer() {
-	try {
-		localStorage.removeItem(KEY)
-	} catch {
-		// Storage blocked: nothing was saved.
-	}
+/** False when storage is blocked. */
+export const savePlayer = (p: Player) => store.set(KEY, JSON.stringify(p))
+export const clearPlayer = () => store.remove(KEY)
+
+function newToken() {
+	const bytes = crypto.getRandomValues(new Uint8Array(32))
+	return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
-export function savePlayer(p: Player) {
-	try {
-		localStorage.setItem(KEY, JSON.stringify(p))
-		return true
-	} catch {
-		return false
-	}
+/**
+ * The token for a claim or a new link, saved before it is sent. If the reply
+ * is lost, the server may have taken it anyway: `waitingToken` keeps it so
+ * the device can check, and not lose the player.
+ */
+export function nextToken() {
+	let t = store.get(NEXT)
+	if (!t || !TOKEN.test(t)) store.set(NEXT, (t = newToken()))
+	return t
 }
+export const waitingToken = () => store.get(NEXT)
+export const clearNext = () => store.remove(NEXT)
 
 /** The link that signs another device in. The token is in the fragment, which browsers never send to the server. */
 export const claimLink = (token: string) => `${location.origin}/claim#${token}`
