@@ -576,7 +576,8 @@ export default function Putting() {
 					<p>
 						Pitch and putt on the real greens of this year's four majors. The shapes come from OpenStreetMap and the slopes from 1 m LiDAR scans, so
 						every break is where it is on the course. Made by <a href="https://zander.wtf">Zander</a>. The code is{' '}
-						<a href="https://github.com/mrmartineau/golf.zander.wtf">on GitHub</a>.
+						<a href="https://github.com/mrmartineau/golf.zander.wtf">on GitHub</a>.{' '}
+						<a href="/v1">Play the old version</a>.
 					</p>
 					<div class="pg-courses">
 						<For each={COURSES}>
