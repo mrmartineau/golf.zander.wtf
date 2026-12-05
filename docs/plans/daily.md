@@ -83,7 +83,9 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       frozen `schedule.json`, with checks in `green.check.ts`
 - [ ] Script to append the next cycle to `schedule.json` (seeded shuffle of
       the roster at that point); a check that past entries never change
-- [ ] Chip spin and the lip-out wobble from a per-stroke seed
+- [ ] Chip spin and the lip-out wobble from a per-stroke seed. `simulate`
+      takes a `rand` and passes it to `step`; today it can't, so `step`
+      falls back to `Math.random` (PR #4 review)
 - [ ] Physics on a fixed timestep, independent of frame rate
 - [ ] Check: the same shots on the same seed give the same result every time
 

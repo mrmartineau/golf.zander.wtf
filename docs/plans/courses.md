@@ -35,7 +35,10 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
 ### Groundwork
 - [ ] Split `greens.json` into a small index (id, name, country, tags, hole
       count, par) plus one lazy-loaded file per course, like `lidar/`
-- [ ] Load a course's greens file with its LiDAR in `loadLidar` (one fetch path)
+- [ ] Load a course's greens file with its LiDAR in `loadLidar` (one fetch path).
+      Store the pending load before it can finish: today a course with no
+      LiDAR file sets `true` synchronously, then `setUp` overwrites it with
+      the Promise and the hole stays locked (PR #4 review)
 - [ ] Move the course list out of `fetch-greens.mjs` into a shared
       `scripts/putting-greens/courses.json` (id, name, OSM element as
       `way/123` or `relation/456`, stimp, LiDAR source, tags)
