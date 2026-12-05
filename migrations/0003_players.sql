@@ -10,6 +10,6 @@ CREATE TABLE players (
 -- The visitor ids (from putting_scores) a player claimed, so their old scores
 -- stay theirs. A visitor id belongs to the first player that claims it.
 CREATE TABLE player_visitors (
-  visitor TEXT PRIMARY KEY,
+  visitor TEXT PRIMARY KEY NOT NULL,
   player_id INTEGER NOT NULL REFERENCES players (id)
 );

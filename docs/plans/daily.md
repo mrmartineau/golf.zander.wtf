@@ -110,8 +110,8 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 - [x] `POST /api/players` claim a name, returns the token once.
       `GET /api/players?name=` says if a name is free
 - [x] Auth by `Authorization: Bearer <token>`: `playerFrom` in
-      `src/lib/players.ts`. `GET /api/players/me` uses it now; the daily
-      score post uses it in step 4
+      `src/lib/players.ts`; `GET /api/players/me` uses it now
+- [ ] Auth on the daily score post (step 4)
 - [x] Name picker on first finish; check availability as they type. Also
       under Player in the menu, for anyone who skips it
 - [x] Transfer link and QR code; `/claim` page signs the device in. It asks

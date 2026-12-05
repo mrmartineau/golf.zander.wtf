@@ -13,7 +13,7 @@ export async function hashToken(token: string) {
 }
 
 /** The token in `Authorization: Bearer <token>`, or undefined. */
-export const bearer = (request: Request) => /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1]
+export const bearer = (request: Request) => /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(request.headers.get('authorization') ?? '')?.[1]
 
 /** The player whose token is in `Authorization: Bearer <token>`, or null. */
 export async function playerFrom(request: Request, db: D1Database) {

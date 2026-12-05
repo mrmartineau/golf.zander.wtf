@@ -12,8 +12,11 @@ const UNLEET: Record<string, string> = { '0': 'o', '1': 'i', '3': 'e', '4': 'a',
 /** What's wrong with a username, or null when it's allowed. Taken names are the server's to say. */
 export function nameError(name: string): string | null {
 	if (!NAME.test(name)) return '3–16 letters, numbers, _ or -'
-	const plain = name.toLowerCase().replace(/[0-9_-]/g, (c) => UNLEET[c] ?? c)
-	if (RESERVED.has(plain) || BLOCKED.some((w) => plain.includes(w))) return 'Pick another name'
+	const lower = name.toLowerCase()
+	const plain = lower.replace(/[0-9_-]/g, (c) => UNLEET[c] ?? c)
+	// zander2 or admin_1 is still zander or admin.
+	const bare = lower.replace(/[_-]/g, '').replace(/\d+$/, '')
+	if (RESERVED.has(plain) || RESERVED.has(bare) || BLOCKED.some((w) => plain.includes(w))) return 'Pick another name'
 	return null
 }
 
@@ -29,6 +32,14 @@ export function loadPlayer(): Player | null {
 }
 
 /** False when storage is blocked (private window): signed in for this page only. */
+export function clearPlayer() {
+	try {
+		localStorage.removeItem(KEY)
+	} catch {
+		// Storage blocked: nothing was saved.
+	}
+}
+
 export function savePlayer(p: Player) {
 	try {
 		localStorage.setItem(KEY, JSON.stringify(p))

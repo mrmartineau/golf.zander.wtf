@@ -31,22 +31,40 @@ import Layout from '../layouts/Layout.astro'
 		play.hidden = false
 	}
 
+	/** The player's name, or null when the link is dead. Undefined when the server can't say: try again. */
+	async function whose() {
+		const r = await fetch('/api/players/me', { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
+		if (!r || r.status >= 500) {
+			status.textContent = "Couldn't reach the server. Reload to try again."
+			return undefined
+		}
+		forget()
+		if (!r.ok) {
+			done('This link no longer works. Make a new one on your other device.')
+			return null
+		}
+		return ((await r.json()) as { name: string }).name
+	}
+
 	async function check() {
 		if (!token) return done('This link has no sign-in code. Copy it again from your other device.')
-		const r = await fetch('/api/players/me', { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
-		if (!r) return (status.textContent = "Couldn't reach the server. Reload to try again.")
-		forget()
-		if (!r.ok) return done('This link no longer works. Make a new one on your other device.')
-		const { name } = (await r.json()) as { name: string }
+		const name = await whose()
+		if (!name) return
 		const now = loadPlayer()
 		if (now?.token === token) return done(`This device already plays as ${name}.`)
-		status.textContent = now
-			? `This device plays as ${now.name}. Switch to ${name}? You can only get ${now.name} back with a link from a device that still has it.`
-			: `Play as ${name} on this device?`
+		status.textContent =
+			now && now.name.toLowerCase() !== name.toLowerCase()
+				? `This device plays as ${now.name}. Switch to ${name}? You can only get ${now.name} back with a link from a device that still has it.`
+				: `Play as ${name} on this device?`
 		go.textContent = `Play as ${name}`
 		go.hidden = false
-		go.onclick = () => {
-			if (savePlayer({ name, token })) done(`You're ${name} on this device.`)
+		go.onclick = async () => {
+			// The other device may have made a new link since this page loaded.
+			go.disabled = true
+			const still = await whose()
+			go.disabled = false
+			if (!still) return
+			if (savePlayer({ name: still, token })) done(`You're ${still} on this device.`)
 			else status.textContent = "This browser won't save it (a private window?). Open the link in a normal window."
 		}
 	}

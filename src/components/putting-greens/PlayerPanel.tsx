@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, createUniqueId, onCleanup } from 'solid-js'
 import { encode } from 'uqr'
-import { KEY, type Player, claimLink, loadPlayer, nameError, savePlayer } from './player'
+import { KEY, type Player, claimLink, clearPlayer, loadPlayer, nameError, savePlayer } from './player'
 
 // One player per device, shared by every panel on the page, and kept in step
 // with other tabs: /claim or a new link in another tab changes it.
@@ -120,6 +120,12 @@ function Signed(props: { player: Player }) {
 		setRenew('sending')
 		try {
 			const r = await fetch('/api/players/token', { method: 'POST', headers: { authorization: `Bearer ${props.player.token}` } })
+			// Another device made a new link, so this one is signed out.
+			if (r.status === 401) {
+				clearPlayer()
+				setPlayer(null)
+				return
+			}
 			if (!r.ok) throw new Error()
 			const p = (await r.json()) as Player
 			savePlayer(p)
@@ -159,7 +165,7 @@ function Signed(props: { player: Player }) {
 				>
 					<p>A new link signs you out on every other device. Sign them in again with the new one.</p>
 					<div class="pg-submit-row">
-						<button class="zui-button zui-button-variant-outline" type="button" onClick={() => setRenew(null)}>
+						<button class="zui-button zui-button-variant-outline" type="button" disabled={renew() === 'sending'} onClick={() => setRenew(null)}>
 							Cancel
 						</button>
 						<button class="zui-button zui-button-color-destructive" type="button" disabled={renew() === 'sending'} onClick={newLink}>
