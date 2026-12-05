@@ -33,26 +33,26 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
 ## Checklist
 
 ### Groundwork
-- [ ] Split `greens.json` into a small index (id, name, country, tags, hole
+- [x] Split `greens.json` into a small index (id, name, country, tags, hole
       count, par) plus one lazy-loaded file per course, like `lidar/`
-- [ ] Load a course's greens file with its LiDAR in `loadLidar` (one fetch path).
+- [x] Load a course's greens file with its LiDAR in one load (`loadCourse`).
       Store the pending load before it can finish: today a course with no
       LiDAR file sets `true` synchronously, then `setUp` overwrites it with
       the Promise and the hole stays locked (PR #4 review)
-- [ ] Move the course list out of `fetch-greens.mjs` into a shared
+- [x] Move the course list out of `fetch-greens.mjs` into a shared
       `scripts/putting-greens/courses.json` (id, name, OSM element as
       `way/123` or `relation/456`, stimp, LiDAR source, tags)
-- [ ] Replace `major` with `tags` (e.g. `major-2026`, `open-rota`, `links`)
+- [x] Replace `major` with `tags` (e.g. `major-2026`, `open-rota`, `links`)
       so the picker and real-world tie-ins can group courses
 - [ ] New APIs read courses from the index. Leave `/api/putting-scores`
       on its hard-coded 4: it's v1's API now (see `v2.md`)
-- [ ] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
-- [ ] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
-      `none`) into the course's LiDAR file; `loadLidar` only sets
+- [x] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
+- [x] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
+      `none`) into the course's LiDAR file; `addLidar` only sets
       `hole.lidar` for `full`, so other holes use the generated contours
-- [ ] Coverage report per course from those fields: holes with OSM green,
+- [x] Coverage report per course from those fields: holes with OSM green,
       holes with LiDAR, gaps
-- [ ] Add a check to `green.check.ts`: every course has 18 holes, every green
+- [x] Add a check to `green.check.ts`: every course has 18 holes, every green
       has `coverage: full` or is on an allow-list of known gaps, every hole
       places a pin and ball
 

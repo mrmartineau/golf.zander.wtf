@@ -1,0 +1,17 @@
+{
+	"tags": {
+		"masters": "The Masters",
+		"pga-championship": "PGA Championship",
+		"us-open": "U.S. Open",
+		"the-open": "The Open",
+		"major-2026": "2026 majors",
+		"open-rota": "Open rota",
+		"links": "Links"
+	},
+	"courses": [
+		{ "id": "augusta", "name": "Augusta National", "country": "United States", "osm": "way/871993734", "stimp": 13, "lidar": "usgs-3dep", "tags": ["masters", "major-2026"] },
+		{ "id": "aronimink", "name": "Aronimink", "country": "United States", "osm": "relation/9474270", "stimp": 12, "lidar": "usgs-3dep", "tags": ["pga-championship", "major-2026"] },
+		{ "id": "shinnecock", "name": "Shinnecock Hills", "country": "United States", "osm": "way/689056680", "stimp": 12, "lidar": "usgs-3dep", "tags": ["us-open", "major-2026"] },
+		{ "id": "birkdale", "name": "Royal Birkdale", "country": "England", "osm": "way/25720345", "stimp": 11, "lidar": "ea", "tags": ["the-open", "major-2026", "open-rota", "links"] }
+	]
+}

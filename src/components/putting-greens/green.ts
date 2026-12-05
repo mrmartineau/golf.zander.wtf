@@ -21,8 +21,17 @@ export interface HoleData {
 	trees: Pt[]
 	/** The green's centre, [lat, lon]: the origin of these local metres. */
 	at?: [lat: number, lon: number]
-	/** Surveyed heights, added at run time from lidar/<course>.json. */
+	/** Surveyed heights, added at run time from lidar/<course>.json when its coverage is full. */
 	lidar?: { fine: Grid; coarse: Grid }
+}
+/** A hole in lidar/<course>.json: heights only when the survey covers the whole square round the green. */
+export type LidarHole = { coverage: 'full'; fine: Grid; coarse: Grid } | { coverage: 'partial' | 'none' }
+/** Give each hole its surveyed heights. Holes without full coverage keep the generated contours. */
+export function addLidar(holes: HoleData[], lidar: Record<string, LidarHole> | undefined) {
+	for (const h of holes) {
+		const l = lidar?.[h.n]
+		if (l?.coverage === 'full') h.lidar = { fine: l.fine, coarse: l.coarse }
+	}
 }
 /** Heights in cm on a regular grid in local metres, row by row from (x0, y0). */
 export interface Grid {
@@ -33,11 +42,19 @@ export interface Grid {
 	h: number
 	z: number[]
 }
-export interface CourseData {
+/** A course in courses.json, the index. Its holes load from greens/<id>.json. */
+export interface CourseInfo {
 	id: string
 	name: string
-	major: string
+	country: string
+	/** Keys of the index's `tags`. The first is shown under the course name. */
+	tags: string[]
 	stimp: number
+	holeCount: number
+	/** The real course's par, or null when OSM is missing a hole's par. */
+	par: number | null
+}
+export interface CourseData extends CourseInfo {
 	holes: HoleData[]
 }
 
