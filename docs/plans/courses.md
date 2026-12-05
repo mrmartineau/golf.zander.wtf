@@ -43,7 +43,8 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
 - [ ] Make the API's `COURSES` set come from the index, not a hard-coded list
 - [ ] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
 - [ ] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
-      `none`) into the course's LiDAR file
+      `none`) into the course's LiDAR file; `loadLidar` only sets
+      `hole.lidar` for `full`, so other holes use the generated contours
 - [ ] Coverage report per course from those fields: holes with OSM green,
       holes with LiDAR, gaps
 - [ ] Add a check to `green.check.ts`: every course has 18 holes, every green
