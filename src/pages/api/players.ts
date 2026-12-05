@@ -26,15 +26,16 @@ export const POST: APIRoute = async ({ request }) => {
 	if (error) return json({ error }, 400)
 	if (await limited(request, env.SCORES_LIMIT)) return json({ error: 'Too many tries, try again soon' }, 429)
 	const token = newToken()
+	const hash = await hashToken(token)
 	const { country } = (request.cf ?? {}) as { country?: string }
-	// The unique username decides a race between two claims for one name.
-	const player = await env.DB.prepare('INSERT INTO players (username, token_hash, country) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id')
-		.bind(name, await hashToken(token), country ?? null)
-		.first<{ id: number }>()
-	if (!player) return json({ error: 'That name is taken' }, 409)
-	// This device's old free-play scores become the player's.
-	if (typeof visitor === 'string' && VISITOR.test(visitor)) {
-		await env.DB.prepare('INSERT INTO player_visitors (visitor, player_id) VALUES (?, ?) ON CONFLICT DO NOTHING').bind(visitor, player.id).run()
-	}
+	const link = typeof visitor === 'string' && VISITOR.test(visitor) ? visitor : null
+	// One transaction. The unique username decides a race between two claims
+	// for one name; the loser inserts no player, so links no visitor.
+	const [claimed] = await env.DB.batch([
+		env.DB.prepare('INSERT INTO players (username, token_hash, country) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING id').bind(name, hash, country ?? null),
+		// This device's old free-play scores become the player's.
+		env.DB.prepare('INSERT INTO player_visitors (visitor, player_id) SELECT ?1, id FROM players WHERE token_hash = ?2 AND ?1 IS NOT NULL ON CONFLICT DO NOTHING').bind(link, hash),
+	])
+	if (!claimed.results.length) return json({ error: 'That name is taken' }, 409)
 	return json({ name, token }, 201)
 }

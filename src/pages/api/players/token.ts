@@ -2,15 +2,19 @@
 // signs out every other device: the fix for a leaked transfer link.
 import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
-import { hashToken, json, limited, newToken, playerFrom } from '../../../lib/players'
+import { bearer, hashToken, json, limited, newToken } from '../../../lib/players'
 
 export const prerender = false
 
 export const POST: APIRoute = async ({ request }) => {
 	if (await limited(request, env.SCORES_LIMIT)) return json({ error: 'Too many tries, try again soon' }, 429)
-	const player = await playerFrom(request, env.DB)
-	if (!player) return json({ error: 'Unknown player' }, 401)
+	const old = bearer(request)
+	if (!old) return json({ error: 'Unknown player' }, 401)
 	const token = newToken()
-	await env.DB.prepare('UPDATE players SET token_hash = ? WHERE id = ?').bind(await hashToken(token), player.id).run()
+	// Swaps only from the old token, so of two devices renewing at once, one gets the 401.
+	const player = await env.DB.prepare('UPDATE players SET token_hash = ? WHERE token_hash = ? RETURNING username')
+		.bind(await hashToken(token), await hashToken(old))
+		.first<{ username: string }>()
+	if (!player) return json({ error: 'Unknown player' }, 401)
 	return json({ name: player.username, token })
 }

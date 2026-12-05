@@ -1,9 +1,11 @@
-import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
+import { Show, createEffect, createSignal, createUniqueId, onCleanup } from 'solid-js'
 import { encode } from 'uqr'
-import { type Player, claimLink, loadPlayer, nameError, savePlayer } from './player'
+import { KEY, type Player, claimLink, loadPlayer, nameError, savePlayer } from './player'
 
-// One player per device, shared by every panel on the page.
+// One player per device, shared by every panel on the page, and kept in step
+// with other tabs: /claim or a new link in another tab changes it.
 const [player, setPlayer] = createSignal<Player | null>(loadPlayer())
+addEventListener('storage', (e) => e.key === KEY && setPlayer(loadPlayer()))
 export { player }
 
 const error = async (r: Response) => ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Something went wrong. Try again.'
@@ -24,6 +26,8 @@ function PickName(props: { visitor: string }) {
 	const [sending, setSending] = createSignal(false)
 	const [failed, setFailed] = createSignal('')
 	const problem = () => (name() ? nameError(name()) : null)
+	// The menu and the done dialog can both hold this form.
+	const id = createUniqueId()
 
 	let ask: AbortController | undefined
 	let wait: ReturnType<typeof setTimeout> | undefined
@@ -70,14 +74,14 @@ function PickName(props: { visitor: string }) {
 
 	return (
 		<form class="pg-submit" onSubmit={claim}>
-			<label for="pg-player-name">Pick a name for the daily leaderboard</label>
+			<label for={id}>Pick a name for the daily leaderboard</label>
 			<div class="pg-submit-row">
-				<input id="pg-player-name" class="zui-input" minLength={3} maxLength={16} required value={name()} onInput={(e) => setName(e.currentTarget.value.trim())} autocomplete="username" spellcheck={false} aria-describedby="pg-player-status" />
+				<input id={id} class="zui-input" minLength={3} maxLength={16} required value={name()} onInput={(e) => setName(e.currentTarget.value.trim())} autocomplete="username" spellcheck={false} aria-describedby={`${id}-status`} />
 				<button class="zui-button zui-button-color-accent" type="submit" disabled={sending() || !!problem() || free() === false}>
 					Claim
 				</button>
 			</div>
-			<p id="pg-player-status" class="pg-muted" aria-live="polite">
+			<p id={`${id}-status`} class="pg-muted" aria-live="polite">
 				{problem() ?? (free() === true ? `${name()} is free.` : free() === false ? `${name()} is taken.` : '3–16 letters, numbers, _ or -. You can use it on your other devices.')}
 			</p>
 			<Show when={failed()}>
@@ -90,7 +94,7 @@ function PickName(props: { visitor: string }) {
 function Signed(props: { player: Player }) {
 	const [open, setOpen] = createSignal(false)
 	const [renew, setRenew] = createSignal<'ask' | 'sending' | 'error' | null>(null)
-	const [copied, setCopied] = createSignal(false)
+	const [copied, setCopied] = createSignal<'Copied' | "Couldn't copy" | null>(null)
 	const link = () => claimLink(props.player.token)
 
 	let qr!: HTMLCanvasElement
@@ -108,9 +112,8 @@ function Signed(props: { player: Player }) {
 	})
 
 	async function copy() {
-		await navigator.clipboard.writeText(link()).catch(() => {})
-		setCopied(true)
-		setTimeout(() => setCopied(false), 2000)
+		setCopied(await navigator.clipboard.writeText(link()).then(() => 'Copied' as const, () => "Couldn't copy" as const))
+		setTimeout(() => setCopied(null), 2000)
 	}
 
 	async function newLink() {
@@ -143,7 +146,7 @@ function Signed(props: { player: Player }) {
 				<div class="pg-submit-row">
 					<input class="zui-input" readOnly value={link()} aria-label="Sign-in link" onFocus={(e) => e.currentTarget.select()} />
 					<button class="zui-button" type="button" onClick={copy}>
-						{copied() ? 'Copied' : 'Copy'}
+						{copied() ?? 'Copy'}
 					</button>
 				</div>
 				<Show

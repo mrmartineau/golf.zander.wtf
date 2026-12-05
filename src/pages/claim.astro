@@ -21,8 +21,9 @@ import Layout from '../layouts/Layout.astro'
 	const go = document.getElementById('claim-go') as HTMLButtonElement
 	const play = document.getElementById('claim-play')!
 	const token = location.hash.slice(1)
-	// Out of the address bar and history, so it isn't shared by accident.
-	history.replaceState(null, '', location.pathname)
+	// Out of the address bar and history, so it isn't shared by accident. Kept
+	// until the server answers, so a reload after a network error tries again.
+	const forget = () => history.replaceState(null, '', location.pathname)
 
 	const done = (text: string) => {
 		status.textContent = text
@@ -34,6 +35,7 @@ import Layout from '../layouts/Layout.astro'
 		if (!token) return done('This link has no sign-in code. Copy it again from your other device.')
 		const r = await fetch('/api/players/me', { headers: { authorization: `Bearer ${token}` } }).catch(() => null)
 		if (!r) return (status.textContent = "Couldn't reach the server. Reload to try again.")
+		forget()
 		if (!r.ok) return done('This link no longer works. Make a new one on your other device.')
 		const { name } = (await r.json()) as { name: string }
 		const now = loadPlayer()
@@ -44,8 +46,8 @@ import Layout from '../layouts/Layout.astro'
 		go.textContent = `Play as ${name}`
 		go.hidden = false
 		go.onclick = () => {
-			savePlayer({ name, token })
-			done(`You're ${name} on this device.`)
+			if (savePlayer({ name, token })) done(`You're ${name} on this device.`)
+			else status.textContent = "This browser won't save it (a private window?). Open the link in a normal window."
 		}
 	}
 	check()

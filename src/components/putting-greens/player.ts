@@ -1,6 +1,7 @@
 // The daily game's player: a username and a secret token. Shared by the game,
 // the /claim page and the players API, so all three agree on the name rules.
 
+export const KEY = 'player'
 export const NAME = /^[A-Za-z0-9_-]{3,16}$/
 const RESERVED = new Set(['admin', 'administrator', 'mod', 'moderator', 'staff', 'support', 'official', 'system', 'root', 'zander', 'mrmartineau', 'shortgame', 'golf', 'anonymous', 'null', 'undefined'])
 // ponytail: a substring list, so it also blocks a few innocent names
@@ -17,7 +18,6 @@ export function nameError(name: string): string | null {
 }
 
 export type Player = { name: string; token: string }
-const KEY = 'player'
 
 export function loadPlayer(): Player | null {
 	try {
@@ -28,11 +28,13 @@ export function loadPlayer(): Player | null {
 	}
 }
 
+/** False when storage is blocked (private window): signed in for this page only. */
 export function savePlayer(p: Player) {
 	try {
 		localStorage.setItem(KEY, JSON.stringify(p))
+		return true
 	} catch {
-		// Storage blocked (private window): signed in for this page only.
+		return false
 	}
 }
 

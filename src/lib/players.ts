@@ -12,9 +12,12 @@ export async function hashToken(token: string) {
 	return [...new Uint8Array(hash)].map((b) => b.toString(16).padStart(2, '0')).join('')
 }
 
+/** The token in `Authorization: Bearer <token>`, or undefined. */
+export const bearer = (request: Request) => /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1]
+
 /** The player whose token is in `Authorization: Bearer <token>`, or null. */
 export async function playerFrom(request: Request, db: D1Database) {
-	const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1]
+	const token = bearer(request)
 	if (!token) return null
 	return db.prepare('SELECT id, username FROM players WHERE token_hash = ?').bind(await hashToken(token)).first<{ id: number; username: string }>()
 }

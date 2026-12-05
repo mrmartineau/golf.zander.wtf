@@ -128,6 +128,7 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       (only if that day is "today" somewhere); calendar replays skip it
 - [ ] `POST /api/daily` needs the start token, rejects a second round,
       `GET /api/daily?day=` board
+- [ ] A 401 clears the stored player: its token was renewed on another device
 - [ ] Board after the round, with your position and the field size
 - [ ] Past day's score shown beside that day's board, not saved
 - [ ] Stop v2 using the old per-course boards: no free-play posts, no

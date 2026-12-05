@@ -5,7 +5,7 @@ import schedule from './schedule.json'
 import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
-import PlayerPanel, { player } from './PlayerPanel'
+import PlayerPanel from './PlayerPanel'
 import { GreenScene, type SlopeStyle } from './scene'
 import { playChip, playHit, playHole, playLand } from './sound'
 import './putting-greens.css'
@@ -957,9 +957,7 @@ export default function Putting() {
 					<Card />
 					<Show when={day() != null}>
 						<p>{ranked() ? "That's your round for today." : 'Unranked: only the first round finished on the day counts.'}</p>
-						<Show when={!player()}>
-							<PlayerPanel visitor={visitorId()} />
-						</Show>
+						<PlayerPanel visitor={visitorId()} />
 					</Show>
 					<Show when={day() == null}>
 						<Show
