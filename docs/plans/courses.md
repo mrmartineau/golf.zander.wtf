@@ -36,14 +36,19 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
       count, par) plus one lazy-loaded file per course, like `lidar/`
 - [ ] Load a course's greens file with its LiDAR in `loadLidar` (one fetch path)
 - [ ] Move the course list out of `fetch-greens.mjs` into a shared
-      `scripts/putting-greens/courses.json` (id, name, OSM id, stimp, LiDAR source, tags)
+      `scripts/putting-greens/courses.json` (id, name, OSM element as
+      `way/123` or `relation/456`, stimp, LiDAR source, tags)
 - [ ] Replace `major` with `tags` (e.g. `major-2026`, `open-rota`, `links`)
       so the picker and real-world tie-ins can group courses
 - [ ] Make the API's `COURSES` set come from the index, not a hard-coded list
 - [ ] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
-- [ ] Coverage report per course: holes with OSM green, holes with LiDAR, gaps
+- [ ] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
+      `none`) into the course's LiDAR file
+- [ ] Coverage report per course from those fields: holes with OSM green,
+      holes with LiDAR, gaps
 - [ ] Add a check to `green.check.ts`: every course has 18 holes, every green
-      has LiDAR or is flagged, every hole places a pin and ball
+      has `coverage: full` or is on an allow-list of known gaps, every hole
+      places a pin and ball
 
 ### Course picker
 - [ ] Picker that scales to 30 courses: grouped by country or tag, searchable

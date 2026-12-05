@@ -7,10 +7,16 @@ work (`courses.md`); this runs fine on the 4 courses we have.
 ## Rules
 
 - **Day number** like Wordle: Short Game #1 is launch day. It follows the
-  player's local date; the server accepts today's number ±1 for time zones.
-- **Course of the day**: a seeded shuffle of all courses, played through in
-  order so none repeats until every course has had a turn. Pins and starts
-  come from `hash(day, course, hole)`.
+  player's local date. The server only takes a ranked round for a day that is
+  "today" somewhere on Earth (UTC−12 to UTC+14), and only if it issued a start
+  token for it (see Daily leaderboard). Calendar replays never ask for one.
+- **Course of the day**: a seeded shuffle of the roster, played through in
+  order so none repeats until every course has had a turn. Each cycle's order
+  is frozen when the cycle starts (a committed `schedule.json`), so adding a
+  course never changes past or current days; new courses join the next cycle.
+  Pins and starts come from `hash(day, course, hole)`.
+- **Real-world tie-in days** override the schedule: that day plays the major's
+  course, and the rotation pauses and picks up again the day after.
 - **18 holes.**
 - **Only the first completed round of the day counts.** After that the player
   can replay today's course as often as they like, unranked.
@@ -34,11 +40,12 @@ work (`courses.md`); this runs fine on the 4 courses we have.
   token (`/claim#<token>`, in the fragment so it's never sent to the server
   in logs). Opening it on another device signs that device in.
 - Regenerate the token if a link leaks; it signs out every other device.
-- Existing players' visitor ids can claim a name and keep their old scores.
+- Existing players' visitor ids can claim a name and keep their old scores
+  (a `player_visitors` table maps visitor ids to players).
 
 ## Leaderboards
 
-- **Today**: strokes, then time finished.
+- **Today**: strokes, then the time the server received the round.
 - **Week, month, year**, each with several lists:
   - **Points**: each day, points = the share of the field you beat (0–100),
     summed over the period
@@ -46,7 +53,8 @@ work (`courses.md`); this runs fine on the 4 courses we have.
     and best 250 for the year (all about 70% of days)
   - **Every day**: only players who played every day of the period, ranked
     by total strokes
-- Weeks start on Monday. Finished periods never change, so cache them.
+- Weeks start on Monday. A period is final once its last day has stopped
+  being "today" anywhere (about a day after it ends); cache it from then.
 
 ## Anti-cheat
 
@@ -70,8 +78,10 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 ## Checklist
 
 ### 1. Seeded, repeatable rounds
-- [ ] `daySeed(day)`, `courseForDay(day)` (seeded shuffle, no repeats per cycle)
-      in `green.ts`, with checks in `green.check.ts`
+- [ ] `daySeed(day)` and `courseForDay(day)` in `green.ts`, reading the
+      frozen `schedule.json`, with checks in `green.check.ts`
+- [ ] Script to append the next cycle to `schedule.json` (seeded shuffle of
+      the roster at that point); a check that past entries never change
 - [ ] Chip spin and the lip-out wobble from a per-stroke seed
 - [ ] Physics on a fixed timestep, independent of frame rate
 - [ ] Check: the same shots on the same seed give the same result every time
@@ -91,13 +101,16 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 - [ ] Name picker on first finish; check availability as they type
 - [ ] Transfer link and QR code; `/claim` page signs the device in
 - [ ] Regenerate token
-- [ ] Link old visitor-id scores to the new player
+- [ ] Migration: `player_visitors (visitor PRIMARY KEY, player_id)`; claiming
+      a name links the device's visitor id
 
 ### 4. Daily leaderboard
 - [ ] Migration: `daily_rounds (player_id, day, course, holes, strokes,
       version, created_at, PRIMARY KEY (player_id, day))`; the key means the
       first round wins
-- [ ] `POST /api/daily` (today ±1 only, rejects a second round),
+- [ ] `POST /api/daily/start` issues a signed start token for today's day
+      (only if that day is "today" somewhere); calendar replays skip it
+- [ ] `POST /api/daily` needs the start token, rejects a second round,
       `GET /api/daily?day=` board
 - [ ] Board after the round, with your position and the field size
 - [ ] Past day's score shown beside that day's board, not saved
@@ -115,7 +128,7 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 - [ ] Best-of query (best 5 of 7, best 20 of month, best 250 of year)
 - [ ] Every-day query
 - [ ] `GET /api/boards?period=week|month|year&list=points|best|everyday`
-- [ ] Cache finished periods
+- [ ] Cache periods once final (a day after they end)
 - [ ] Boards UI with period and list tabs
 
 ### 7. Anti-cheat replay
@@ -132,7 +145,8 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 
 ### 9. Real-world tie-ins
 - [ ] Dated list of real majors and their courses
-- [ ] Daily and weekly major follow it that week; banner in the game
+- [ ] Daily and weekly major follow it that week; the rotation pauses on
+      those days; banner in the game
 
 ### 10. Challenge a friend
 - [ ] Create a challenge (course and seed), get a link
