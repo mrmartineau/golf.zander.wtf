@@ -1,0 +1,80 @@
+# Plan: more courses
+
+Add about 25 of the world's top courses that have open 1 m LiDAR. Separate
+from the daily game work (`daily.md`): every course added here joins free
+play straight away, and the daily rotation once that ships.
+
+## Constraints
+
+- Real slopes need open 1 m (or better) LiDAR. No LiDAR, no course. Generated
+  contours stay as the fallback only for holes where the data has gaps.
+- `greens.json` is 240 KB for 4 courses and imported statically in
+  `Putting.tsx`. At 30 courses that's ~1.8 MB in the bundle, so split it first.
+- LiDAR files are ~300 KB a course and already lazy-loaded. Fine.
+- Facts only: course and hole names, no logos or club branding.
+
+## Candidates
+
+USGS 3DEP (US, works today):
+Pebble Beach, Cypress Point, Pinehurst No. 2, Oakmont, Merion (East),
+Pine Valley, National Golf Links, Winged Foot (West), Bethpage Black,
+Sand Hills, Chicago Golf Club, Fishers Island, Riviera, Whistling Straits
+(Straits), Kiawah Island (Ocean), TPC Sawgrass (Stadium), Pacific Dunes.
+
+Environment Agency (England, works today):
+Sunningdale (Old), Royal St George's, Royal Liverpool, Royal Lytham &
+St Annes, Swinley Forest, Ganton.
+
+Scottish Remote Sensing Portal (new source, patchy coverage):
+St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
+(Championship), Turnberry (Ailsa).
+
+## Checklist
+
+### Groundwork
+- [ ] Split `greens.json` into a small index (id, name, country, tags, hole
+      count, par) plus one lazy-loaded file per course, like `lidar/`
+- [ ] Load a course's greens file with its LiDAR in `loadLidar` (one fetch path)
+- [ ] Move the course list out of `fetch-greens.mjs` into a shared
+      `scripts/putting-greens/courses.json` (id, name, OSM element as
+      `way/123` or `relation/456`, stimp, LiDAR source, tags)
+- [ ] Replace `major` with `tags` (e.g. `major-2026`, `open-rota`, `links`)
+      so the picker and real-world tie-ins can group courses
+- [ ] Make the API's `COURSES` set come from the index, not a hard-coded list
+- [ ] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
+- [ ] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
+      `none`) into the course's LiDAR file; `loadLidar` only sets
+      `hole.lidar` for `full`, so other holes use the generated contours
+- [ ] Coverage report per course from those fields: holes with OSM green,
+      holes with LiDAR, gaps
+- [ ] Add a check to `green.check.ts`: every course has 18 holes, every green
+      has `coverage: full` or is on an allow-list of known gaps, every hole
+      places a pin and ball
+
+### Course picker
+- [ ] Picker that scales to 30 courses: grouped by country or tag, searchable
+- [ ] Per-course attribution (OSM plus LiDAR source) in the footer or about
+
+### Batch 1: USGS (17)
+- [ ] Check OSM has all 18 greens (and bunkers, fairways) for each; fix
+      upstream in OSM where it's missing, don't hand-edit JSON
+- [ ] Fetch greens and LiDAR, run the checks, play-test each course
+- [ ] Set stimp per course
+
+### Batch 2: Environment Agency (6)
+- [ ] Same as batch 1
+
+### Batch 3: Scotland (5)
+- [ ] Check the Scottish portal's coverage for each course
+- [ ] Add a Scottish source to `fetch-lidar.mjs` (likely a GeoTIFF download
+      per tile rather than WCS)
+- [ ] Fetch, check, play-test; drop any course without full coverage
+
+### Later, if sources allow
+- [ ] New Zealand (LINZ): Cape Kidnappers, Tara Iti
+- [ ] Australia (ELVIS): Royal Melbourne (West), Kingston Heath
+- [ ] Northern Ireland / Ireland: Royal County Down, Royal Portrush, Ballybunion
+
+### Wrap up
+- [ ] Update `README.md` (course list, data sources, scripts)
+- [ ] `pnpm build` and `pnpm check` pass
