@@ -35,7 +35,7 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
 ### Groundwork
 - [x] Split `greens.json` into a small index (id, name, country, tags, hole
       count, par) plus one lazy-loaded file per course, like `lidar/`
-- [x] Load a course's greens file with its LiDAR in `loadLidar` (one fetch path).
+- [x] Load a course's greens file with its LiDAR in one load (`loadCourse`).
       Store the pending load before it can finish: today a course with no
       LiDAR file sets `true` synchronously, then `setUp` overwrites it with
       the Promise and the hole stays locked (PR #4 review)
@@ -48,7 +48,7 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
       on its hard-coded 4: it's v1's API now (see `v2.md`)
 - [x] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
 - [x] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
-      `none`) into the course's LiDAR file; `loadLidar` only sets
+      `none`) into the course's LiDAR file; `addLidar` only sets
       `hole.lidar` for `full`, so other holes use the generated contours
 - [x] Coverage report per course from those fields: holes with OSM green,
       holes with LiDAR, gaps
