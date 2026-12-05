@@ -22,8 +22,9 @@ function loadCourse(c: CourseInfo) {
 		load = (async () => {
 			const [{ holes }, lidar] = await Promise.all([
 				GREENS[`./greens/${c.id}.json`](),
-				// Keep the generated contours if there's no LiDAR file or it fails to load.
-				LIDAR[`./lidar/${c.id}.json`]?.().catch(() => undefined),
+				// No LiDAR file: generated contours. A file that fails to load fails the
+				// whole load, so a re-pick retries it rather than keeping the fallback.
+				LIDAR[`./lidar/${c.id}.json`]?.(),
 			])
 			addLidar(holes, lidar?.holes)
 			return { ...c, holes }

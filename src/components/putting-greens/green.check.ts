@@ -1,6 +1,6 @@
 // Run: node --experimental-strip-types src/components/putting-greens/green.check.ts
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { type Ball, type CourseData, type CourseInfo, type LidarHole, addLidar, chipFor, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
@@ -19,9 +19,14 @@ for (const c of courses) {
 	const lidar = read(`./lidar/${c.id}.json`).holes as Record<string, LidarHole>
 	for (const h of c.holes) {
 		const gap = GAPS[c.id]?.includes(h.n)
-		assert.equal(lidar[h.n]?.coverage === 'full', !gap, `${c.id} ${h.n} LiDAR ${gap ? 'is on the gap list but full' : `coverage ${lidar[h.n]?.coverage ?? 'missing'}`}`)
+		const coverage = lidar[h.n]?.coverage ?? 'missing'
+		assert.ok(gap ? coverage === 'partial' || coverage === 'none' : coverage === 'full', `${c.id} ${h.n} LiDAR coverage ${coverage}${gap ? ', on the gap list' : ''}`)
 	}
 }
+// No greens or LiDAR file for a course the index doesn't list: it would ship as a dead chunk.
+for (const dir of ['greens', 'lidar'])
+	for (const f of readdirSync(new URL(`./${dir}/`, import.meta.url)))
+		assert.ok(courses.some((c) => `${c.id}.json` === f), `${dir}/${f} has no course in courses.json`)
 
 // Ball and pin are on the green, and the ball is (near enough) the farthest spot from the pin.
 for (const c of courses)
