@@ -24,6 +24,7 @@ src/
   pages/index.astro           The game page
   pages/api/putting-scores.ts Leaderboard API (D1, binding DB)
 migrations/                   D1 schema for the leaderboard
+docs/plans/                   Plans for upcoming work
 scripts/putting-greens/       Data fetch scripts
 ```
 
