@@ -13,28 +13,28 @@ import {
 	type Ball,
 	CUP_R,
 	type CourseData,
+	DT,
 	type HoleData,
 	type Poly,
 	type Pt,
 	type Roll,
+	type Shot,
 	type Surface,
 	WORLD,
 	bounds,
-	chipFor,
 	hash,
-	isChip,
 	inside,
 	makeSurface,
 	rng,
 	signedDist,
 	slope,
 	yd,
-	speedFor,
 	step,
+	strike,
+	strokeRand,
 } from './green'
 
 const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
-const DT = 1 / 240
 /** Size, in px, of the ring that marks the ball on the screen. */
 const RING = MOBILE ? 56 : 44
 
@@ -123,6 +123,10 @@ export class GreenScene {
 	private course!: CourseData
 	private pin: Pt = [0, 0]
 	private state: Ball = { x: 0, y: 0, vx: 0, vy: 0 }
+	// The hole's seed, the strokes struck on it, and the current stroke's random numbers.
+	private seed = 0
+	private strokes = 0
+	private rand: () => number = Math.random
 	private rolling = false
 	private sinking = 0
 	private view: Orbit = { target: new THREE.Vector3(), yaw: 0, pitch: 0.3, dist: 10 }
@@ -639,9 +643,11 @@ export class GreenScene {
 	}
 
 	// --- hole state ------------------------------------------------------------
-	/** Put the pin and ball down and frame the putt. */
-	place(pin: Pt, ball: Pt) {
+	/** Put the pin and ball down and frame the putt. `seed` gives each stroke its random numbers. */
+	place(pin: Pt, ball: Pt, seed: number) {
 		this.pin = pin
+		this.seed = seed
+		this.strokes = 0
 		this.cup.position.set(pin[0], this.surface.height(pin[0], pin[1]) + 0.002, -pin[1])
 		this.setBall(ball)
 		this.frameAddress(true)
@@ -745,16 +751,12 @@ export class GreenScene {
 		tag.style.translate = `${at.x}px ${at.y}px`
 	}
 
-	private strike(vx: number, vy: number, vz = 0) {
-		this.state.vx = vx
-		this.state.vy = vy
-		this.state.vz = vz
-		this.state.bounced = false
-		// Every chip comes off with its own backspin, from a little to a fair amount.
-		this.state.spin = Math.random()
+	private hit(shot: Shot) {
+		this.rand = strokeRand(this.seed, ++this.strokes)
+		const chip = strike(this.state, this.surface, shot, this.rand)
 		this.rolling = true
 		this.canPutt = false
-		this.events.onStroke(vz > 0)
+		this.events.onStroke(chip)
 		this.wake()
 	}
 
@@ -1336,15 +1338,7 @@ export class GreenScene {
 		const up = (e: PointerEvent) => {
 			pointers.delete(e.pointerId)
 			if (mode === 'putt' && aim) {
-				// Off the green and fringe it's a chip: up in the air, then a bump and run.
-				const lie = this.surface.lie(this.state.x, this.state.y)
-				if (isChip(lie)) {
-					const { h, vz } = chipFor(this.surface, aim.d, lie)
-					this.strike(aim.vx * h, aim.vy * h, vz)
-				} else {
-					const v = speedFor(this.surface, aim.d)
-					this.strike(aim.vx * v, aim.vy * v)
-				}
+				this.hit({ dir: [aim.vx, aim.vy], d: aim.d })
 			}
 			if (mode === 'putt' || mode === 'pinch') clearAim()
 			mode = pointers.size === 1 && mode === 'pinch' ? 'orbit' : pointers.size ? mode : null
@@ -1442,7 +1436,7 @@ export class GreenScene {
 			let state: Roll = 'rolling'
 			for (let t = 0; t < step_dt && state === 'rolling'; t += DT) {
 				const fall = this.state.z ? -this.state.vz! : 0
-				state = step(this.state, this.surface, this.pin, DT)
+				state = step(this.state, this.surface, this.pin, DT, this.rand)
 				if (fall > 0 && this.state.z === 0) this.events.onLand(fall)
 			}
 			// Spin the ball by the distance it rolled.

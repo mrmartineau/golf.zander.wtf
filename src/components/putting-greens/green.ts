@@ -405,7 +405,7 @@ const STATIC = 1.6
  * by the lie. It drops when it crosses the cup slowly enough. Lost means it
  * went in water or ran far off the green.
  */
-export function step(b: Ball, s: Surface, pin: Pt, dt: number, rand = Math.random): Roll {
+export function step(b: Ball, s: Surface, pin: Pt, dt: number, rand: () => number): Roll {
 	if (b.z || b.vz) {
 		// In the air: no slope, no friction, no cup. Height is above the ground below.
 		b.x += b.vx * dt
@@ -495,9 +495,67 @@ export function step(b: Ball, s: Surface, pin: Pt, dt: number, rand = Math.rando
 	return Math.hypot(b.vx, b.vy) < 0.005 && Math.hypot(ax, ay) <= fr * STATIC ? 'stopped' : 'rolling'
 }
 
+/** Physics step, in seconds. The game and a replay both step by it, so the frame rate can't change a shot. */
+export const DT = 1 / 240
+
 /** Run a whole putt to the end. Returns where it finished and how. */
-export function simulate(b: Ball, s: Surface, pin: Pt, dt = 1 / 240, max = 60) {
+export function simulate(b: Ball, s: Surface, pin: Pt, rand: () => number, dt = DT, max = 60) {
 	let state: Roll = 'rolling'
-	for (let t = 0; t < max && state === 'rolling'; t += dt) state = step(b, s, pin, dt)
+	for (let t = 0; t < max && state === 'rolling'; t += dt) state = step(b, s, pin, dt, rand)
 	return state
+}
+
+/** A stroke as the player aimed it: a unit direction and the distance asked for, in metres. */
+export interface Shot {
+	dir: Pt
+	d: number
+}
+
+/**
+ * The random numbers for one stroke: the chip's spin, then any lip-outs.
+ * The same hole seed and stroke number always give the same numbers, so a
+ * round can be replayed.
+ */
+export const strokeRand = (holeSeed: number, stroke: number) => rng(hash(`${holeSeed}-${stroke}`))
+
+/** Hit the ball: a chip off the green and fringe, a putt on them. Returns true for a chip. */
+export function strike(b: Ball, s: Surface, shot: Shot, rand: () => number) {
+	const lie = s.lie(b.x, b.y)
+	const [dx, dy] = shot.dir
+	const chip = isChip(lie)
+	// A chip goes up in the air, then bumps and runs.
+	const { h, vz } = chip ? chipFor(s, shot.d, lie) : { h: speedFor(s, shot.d), vz: 0 }
+	b.vx = dx * h
+	b.vy = dy * h
+	b.vz = vz
+	b.bounced = false
+	// Every chip comes off with its own backspin, from a little to a fair amount.
+	b.spin = rand()
+	return chip
+}
+
+// --- daily -------------------------------------------------------------------
+/** schedule.json: day 1 is `launch`, then the cycles play in order, one course a day. */
+export interface Schedule {
+	launch: string
+	cycles: string[][]
+}
+
+/** The day number on `date`'s local calendar day: 1 on launch day. */
+export function dayNumber(s: Schedule, date = new Date()) {
+	const [y, m, d] = s.launch.split('-').map(Number)
+	return Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(y, m - 1, d)) / 864e5) + 1
+}
+
+/** The round seed for a day: pins and starts come from it with the course and hole. */
+export const daySeed = (day: number) => hash(`day-${day}`)
+
+/** The course id for a day, or undefined before launch or past the end of the schedule. */
+export function courseForDay(s: Schedule, day: number) {
+	let i = day - 1
+	if (i < 0) return undefined
+	for (const cycle of s.cycles) {
+		if (i < cycle.length) return cycle[i]
+		i -= cycle.length
+	}
 }
