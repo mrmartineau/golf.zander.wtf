@@ -127,6 +127,8 @@ export class GreenScene {
 	private seed = 0
 	private strokes = 0
 	private rand!: () => number
+	// Roll time not yet stepped: carried between frames so the roll plays at the same speed on any screen.
+	private rollTime = 0
 	private rolling = false
 	private sinking = 0
 	private view: Orbit = { target: new THREE.Vector3(), yaw: 0, pitch: 0.3, dist: 10 }
@@ -753,6 +755,7 @@ export class GreenScene {
 
 	private hit(shot: Shot) {
 		this.rand = strokeRand(this.seed, ++this.strokes)
+		this.rollTime = 0
 		const chip = strike(this.state, this.surface, shot, this.rand)
 		this.rolling = true
 		this.canPutt = false
@@ -1434,7 +1437,8 @@ export class GreenScene {
 			const ox = this.state.x
 			const oy = this.state.y
 			let state: Roll = 'rolling'
-			for (let t = 0; t < step_dt && state === 'rolling'; t += DT) {
+			this.rollTime += step_dt
+			for (; this.rollTime >= DT && state === 'rolling'; this.rollTime -= DT) {
 				const fall = this.state.z ? -this.state.vz! : 0
 				state = step(this.state, this.surface, this.pin, DT, this.rand)
 				if (fall > 0 && this.state.z === 0) this.events.onLand(fall)

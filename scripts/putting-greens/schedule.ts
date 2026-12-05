@@ -11,7 +11,9 @@ const file = new URL('schedule.json', GAME)
 const schedule: Schedule = JSON.parse(readFileSync(file, 'utf8'))
 const roster = (JSON.parse(readFileSync(new URL('courses.json', GAME), 'utf8')).courses as CourseInfo[]).map((c) => c.id)
 
-const until = Math.max(1, dayNumber(schedule)) + Number(process.argv[2] ?? 60)
+const ahead = Number(process.argv[2] ?? 60)
+if (!Number.isInteger(ahead) || ahead < 0) throw new Error(`days must be a whole number, 0 or more, not ${process.argv[2]}`)
+const until = Math.max(1, dayNumber(schedule)) + ahead
 const kept = startedCycles(schedule)
 schedule.cycles = schedule.cycles.slice(0, kept)
 let days = schedule.cycles.flat().length

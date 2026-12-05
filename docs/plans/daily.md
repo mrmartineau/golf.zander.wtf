@@ -79,17 +79,20 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 ## Checklist
 
 ### 1. Seeded, repeatable rounds
-- [x] `daySeed(day)` and `courseForDay(day)` in `green.ts`, reading the
-      frozen `schedule.json`, with checks in `green.check.ts`
-- [x] Script to append the next cycle to `schedule.json` (seeded shuffle of
-      the roster at that point); a check that started cycles never change
+- [x] `daySeed(day)` and `courseForDay(schedule, day)` in `green.ts`; the
+      caller passes in the frozen `schedule.json`. Checks in `green.check.ts`
+- [x] Script that fills `schedule.json` to 60 days ahead: it keeps the
+      started cycles and draws the rest as seeded shuffles of the roster at
+      that point; a check that started cycles never change
       (against `origin/next` and `origin/main`, so it runs locally: CI
       doesn't run `pnpm check`)
 - [x] Chip spin and the lip-out wobble from a per-stroke seed
       (`strokeRand(holeSeed, stroke)`). `step` and `simulate` take `rand`
       and have no `Math.random` fallback
-- [x] Physics on a fixed timestep, independent of frame rate: it already
-      was; the scene and `simulate` now share `DT` from `green.ts`
+- [x] Physics on a fixed timestep, independent of frame rate. The outcome
+      already was; the scene now carries leftover time between frames, so a
+      roll also plays at the same speed on any screen. The scene and
+      `simulate` share `DT` from `green.ts`
 - [x] Check: the same shots on the same seed give the same result every time
 
 ### 2. Daily mode
