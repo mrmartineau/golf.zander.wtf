@@ -1,11 +1,27 @@
 // Run: node --experimental-strip-types src/components/putting-greens/green.check.ts
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { type Ball, type CourseData, chipFor, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, addLidar, chipFor, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
 
-const { courses } = JSON.parse(readFileSync(new URL('./greens.json', import.meta.url), 'utf8')) as { courses: CourseData[] }
-assert.equal(courses.length, 4)
-for (const c of courses) assert.deepEqual(c.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), c.id)
+const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
+const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
+const courses: CourseData[] = index.courses.map((c) => ({ ...c, holes: read(`./greens/${c.id}.json`).holes }))
+// Holes whose LiDAR has known gaps, by course: they play on generated contours.
+const GAPS: Record<string, number[]> = {}
+
+// Every course: 18 holes, an index entry that matches its greens, tags the index knows, full LiDAR or a known gap.
+for (const c of courses) {
+	assert.deepEqual(c.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), c.id)
+	assert.equal(c.holeCount, c.holes.length, `${c.id} hole count`)
+	const pars = c.holes.map((h) => h.par)
+	assert.equal(c.par, pars.includes(null) ? null : pars.reduce<number>((s, p) => s + p!, 0), `${c.id} par`)
+	assert.ok(c.tags.length && c.tags.every((t) => t in index.tags), `${c.id} tags`)
+	const lidar = read(`./lidar/${c.id}.json`).holes as Record<string, LidarHole>
+	for (const h of c.holes) {
+		const gap = GAPS[c.id]?.includes(h.n)
+		assert.equal(lidar[h.n]?.coverage === 'full', !gap, `${c.id} ${h.n} LiDAR ${gap ? 'is on the gap list but full' : `coverage ${lidar[h.n]?.coverage ?? 'missing'}`}`)
+	}
+}
 
 // Ball and pin are on the green, and the ball is (near enough) the farthest spot from the pin.
 for (const c of courses)
@@ -94,9 +110,8 @@ for (const h of courses[1].holes) {
 	assert.ok(Math.abs(sampleGrid(g, 1, 1) - 1.5) < 1e-9, 'bilinear centre')
 	assert.ok(Math.abs(sampleGrid(g, 9, -9) - 1) < 1e-3, 'clamped corner')
 	for (const c of courses) {
-		const lidar = JSON.parse(readFileSync(new URL(`./lidar/${c.id}.json`, import.meta.url), 'utf8')).holes
+		addLidar(c.holes, read(`./lidar/${c.id}.json`).holes)
 		for (const h of c.holes) {
-			h.lidar = lidar[h.n]
 			const s = makeSurface(c.id, h, c.stimp)
 			const { pin, ball } = placeHole(h.outline, rng(3), s, h.approach)
 			assert.ok(Math.hypot(...slope(s, ...pin)) <= 0.03, `${c.id} ${h.n} pin on a gentle spot`)

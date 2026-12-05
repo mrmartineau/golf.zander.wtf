@@ -1,5 +1,6 @@
-// One-off: pull the greens of the 2026 major venues from OpenStreetMap and
-// write src/components/putting-greens/greens.json. Run by hand:
+// Pull the greens of every course in courses.json from OpenStreetMap. Writes
+// src/components/putting-greens/greens/<course>.json and the game's course
+// index, src/components/putting-greens/courses.json. Run by hand:
 //   node scripts/putting-greens/fetch-greens.mjs [cacheDir]
 // Raw Overpass answers are cached in cacheDir (default: a temp dir) so a rerun
 // only reprocesses. Data © OpenStreetMap contributors, ODbL.
@@ -12,12 +13,13 @@ const OVERPASS = [
 	'https://overpass-api.de/api/interpreter',
 	'https://overpass.private.coffee/api/interpreter',
 ]
-const COURSES = [
-	{ id: 'augusta', name: 'Augusta National', major: 'The Masters', osm: 'way(871993734)', stimp: 13 },
-	{ id: 'aronimink', name: 'Aronimink', major: 'PGA Championship', osm: 'rel(9474270)', stimp: 12 },
-	{ id: 'shinnecock', name: 'Shinnecock Hills', major: 'U.S. Open', osm: 'way(689056680)', stimp: 12 },
-	{ id: 'birkdale', name: 'Royal Birkdale', major: 'The Open', osm: 'way(25720345)', stimp: 11 },
-]
+const LIST = JSON.parse(readFileSync(new URL('./courses.json', import.meta.url), 'utf8'))
+// 'way/123' or 'relation/456' → Overpass's way(123) or rel(456)
+const osmQuery = (el) => {
+	const [, type, id] = el.match(/^(way|relation)\/(\d+)$/) ?? []
+	if (!type) throw new Error(`Bad OSM element ${el}`)
+	return `${type === 'way' ? 'way' : 'rel'}(${id})`
+}
 const AROUND = 45 // metres of surroundings kept round each green
 
 const cache = process.argv[2] ?? join(tmpdir(), 'putting-greens-osm')
@@ -47,7 +49,7 @@ async function raw(course) {
 	const file = join(cache, `${course.id}.json`)
 	if (existsSync(file)) return JSON.parse(readFileSync(file, 'utf8'))
 	const q = `[out:json][timeout:170];
-${course.osm};map_to_area->.c;
+${osmQuery(course.osm)};map_to_area->.c;
 way(area.c)[golf=green]->.g;
 (
   way(area.c)[golf~"^(green|hole|bunker|fairway)$"];
@@ -115,8 +117,11 @@ const rings = (e) =>
 	e.type === 'way' ? [e.geometry] : (e.members ?? []).filter((m) => m.role !== 'inner' && m.geometry).map((m) => m.geometry)
 
 // --- per course ------------------------------------------------------------
-const out = { attribution: '© OpenStreetMap contributors (ODbL)', courses: [] }
-for (const course of COURSES) {
+const ATTRIBUTION = '© OpenStreetMap contributors (ODbL)'
+const GAME = new URL('../../src/components/putting-greens/', import.meta.url)
+mkdirSync(new URL('greens/', GAME), { recursive: true })
+const index = { attribution: ATTRIBUTION, tags: LIST.tags, courses: [] }
+for (const course of LIST.courses) {
 	const { elements } = await raw(course)
 	const tag = (e, k, v) => e.tags?.[k] === v
 	const greens = elements.filter((e) => tag(e, 'golf', 'green')).flatMap((e) => rings(e).map((g) => ({ e, g, c: centroid(g) })))
@@ -177,12 +182,13 @@ for (const course of COURSES) {
 	}
 	const missing = Array.from({ length: 18 }, (_, i) => i + 1).filter((n) => !byHole.has(n))
 	if (missing.length) throw new Error(`${course.id}: missing holes ${missing.join(', ')}`)
-	console.log(`${course.id}: ${outHoles.length} holes`)
-	const { osm, ...meta } = course
-	out.courses.push({ ...meta, holes: outHoles })
+	const dest = new URL(`greens/${course.id}.json`, GAME)
+	writeFileSync(dest, JSON.stringify({ attribution: ATTRIBUTION, holes: outHoles }))
+	console.log(`${course.id}: ${outHoles.length} holes, ${(readFileSync(dest).length / 1024).toFixed(0)} KB`)
+	const pars = outHoles.map((h) => h.par)
+	const { id, name, country, tags, stimp } = course
+	index.courses.push({ id, name, country, tags, stimp, holeCount: outHoles.length, par: pars.includes(null) ? null : pars.reduce((a, b) => a + b, 0) })
 }
 
-const dest = new URL('../../src/components/putting-greens/greens.json', import.meta.url)
-mkdirSync(new URL('.', dest), { recursive: true })
-writeFileSync(dest, JSON.stringify(out))
-console.log(`wrote ${dest.pathname} (${(readFileSync(dest).length / 1024).toFixed(0)} KB)`)
+writeFileSync(new URL('courses.json', GAME), JSON.stringify(index))
+console.log(`wrote the index, ${index.courses.length} courses`)

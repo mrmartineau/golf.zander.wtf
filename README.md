@@ -9,11 +9,16 @@ Formerly Putting Greens on lab.zander.wtf.
 
 ## Data
 
+- The course list is `scripts/putting-greens/courses.json`: id, name,
+  country, OSM element, stimp, LiDAR source and tags. Add a course there.
 - Green shapes, bunkers, fairways, water and trees come from OpenStreetMap:
-  `node scripts/putting-greens/fetch-greens.mjs` refreshes `greens.json`.
+  `node scripts/putting-greens/fetch-greens.mjs` writes `greens/<course>.json`
+  for every course, and the game's index, `courses.json`.
 - Slopes come from 1 m LiDAR (USGS 3DEP for the US courses, the Environment
-  Agency for Birkdale): `node scripts/putting-greens/fetch-lidar.mjs <course>`
-  writes `lidar/<course>.json`. Generated contours are the fallback.
+  Agency for England): `node scripts/putting-greens/fetch-lidar.mjs <course>`
+  writes `lidar/<course>.json`, with each hole's coverage. Holes without full
+  coverage use generated contours.
+- `node scripts/putting-greens/coverage.mjs` lists each course's gaps.
 
 ## Structure
 

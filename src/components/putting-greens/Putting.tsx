@@ -1,30 +1,38 @@
 /** @jsxImportSource solid-js */
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
-import data from './greens.json'
-import { type CourseData, type HoleData, type Pt, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
+import index from './courses.json'
+import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, addLidar, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
 import { GreenScene, type SlopeStyle } from './scene'
 import { playChip, playHit, playHole, playLand } from './sound'
 import './putting-greens.css'
 
-const COURSES = (data as unknown as { courses: CourseData[] }).courses
-// Surveyed heights per course, loaded when the course is first played.
-type Lidar = { holes: Record<string, HoleData['lidar']> }
-const LIDAR = import.meta.glob<Lidar>('./lidar/*.json', { import: 'default' })
-// Per course: the pending load, or true once the heights are in.
-const lidarState = new Map<string, Promise<void> | true>()
-async function loadLidar(c: CourseData) {
-	const load = LIDAR[`./lidar/${c.id}.json`]
-	try {
-		if (load) {
-			const { holes } = await load()
-			for (const h of c.holes) h.lidar = holes[h.n]
-		}
-	} catch {
-		// Keep the generated contours if the file fails to load.
+const { courses: COURSES, tags: TAGS } = index as { courses: CourseInfo[]; tags: Record<string, string> }
+// The tag shown under a course's name, such as its major.
+const tagline = (c: CourseInfo) => TAGS[c.tags[0]] ?? c.country
+// A course's greens and surveyed heights, loaded when it is first played.
+const GREENS = import.meta.glob<{ holes: HoleData[] }>('./greens/*.json', { import: 'default' })
+const LIDAR = import.meta.glob<{ holes: Record<string, LidarHole> }>('./lidar/*.json', { import: 'default' })
+// One load per course. Stored before it can finish, so a second call never starts another.
+const loads = new Map<string, Promise<CourseData>>()
+function loadCourse(c: CourseInfo) {
+	let load = loads.get(c.id)
+	if (!load) {
+		load = (async () => {
+			const [{ holes }, lidar] = await Promise.all([
+				GREENS[`./greens/${c.id}.json`](),
+				// Keep the generated contours if there's no LiDAR file or it fails to load.
+				LIDAR[`./lidar/${c.id}.json`]?.().catch(() => undefined),
+			])
+			addLidar(holes, lidar?.holes)
+			return { ...c, holes }
+		})()
+		// A failed load is tried again next time.
+		load.catch(() => loads.delete(c.id))
+		loads.set(c.id, load)
 	}
-	lidarState.set(c.id, true)
+	return load
 }
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 const MAX_PUTTS = 8 // a hole is picked up at this many
@@ -144,7 +152,9 @@ export default function Putting() {
 	let noteTimer = 0
 
 	const course = createMemo(() => COURSES[courseIdx()])
-	const hole = createMemo(() => course().holes[holeIdx()])
+	// The course being played, once its holes are in: it can lag course() while they load.
+	const [loaded, setLoaded] = createSignal<CourseData | null>(null)
+	const hole = createMemo(() => (loaded()?.id === course().id ? loaded()!.holes[holeIdx()] : undefined))
 	const total = createMemo(() => card().reduce<number>((s, n) => s + (n ?? 0), 0))
 	const played = createMemo(() => card().filter((n) => n != null).length)
 	const toPar = createMemo(() => total() - played() * PAR)
@@ -171,18 +181,27 @@ export default function Putting() {
 	function setUp() {
 		if (!scene) return
 		const c = course()
-		if (lidarState.get(c.id) !== true) {
-			// Nothing on the old hole counts while the heights load.
+		const data = loaded()
+		const h = hole()
+		if (!data || !h) {
+			// Nothing on the old hole counts while the course loads.
 			scene.lock()
 			setPutts(0)
 			setHoled(false)
 			setRolling(false)
 			setMap(null)
-			if (!lidarState.has(c.id)) lidarState.set(c.id, loadLidar(c).then(() => course() === c && setUp()))
+			loadCourse(c).then(
+				(d) => {
+					// Several calls can wait on one load: only the first sets the hole up.
+					if (course() !== c || loaded() === d) return
+					setLoaded(d)
+					setUp()
+				},
+				() => course() === c && flash({ text: `Couldn't load ${c.name}. Pick it again to retry.`, tone: 'bad', next: true }),
+			)
 			return
 		}
-		const h = hole()
-		scene.load(c, h)
+		scene.load(data, h)
 		const seed = mode() === 'round' ? hash(`${roundSeed()}-${c.id}-${h.n}`) : Math.floor(Math.random() * 1e9)
 		const { pin, ball, distance } = placeHole(h.outline, rng(seed), scene.surface, h.approach)
 		scene.place(pin, ball)
@@ -437,11 +456,11 @@ export default function Putting() {
 				<div class="pg-panel pg-info">
 					<button class="pg-info-open" type="button" onClick={() => setMenu(true)} aria-label="Scorecard, courses and leaderboard">
 						<span class="pg-course">
-							{course().name} <span class="pg-muted">· {course().major}</span>
+							{course().name} <span class="pg-muted">· {tagline(course())}</span>
 						</span>
 						<strong class="pg-hole">
-							Hole {hole().n}
-							<Show when={hole().name}> · {hole().name}</Show>
+							Hole {holeIdx() + 1}
+							<Show when={hole()?.name}> · {hole()?.name}</Show>
 						</strong>
 					</button>
 					<span class="pg-muted">
@@ -504,7 +523,7 @@ export default function Putting() {
 						<i class="ph ph-caret-left" aria-hidden="true" />
 					</button>
 					<span class="pg-nav-label">
-						{hole().n}/{HOLES}
+						{holeIdx() + 1}/{HOLES}
 					</span>
 					<button class="zui-button zui-button-variant-ghost zui-button-icon" type="button" disabled={!canMove() || (mode() === 'round' && holeIdx() === HOLES - 1)} onClick={next} aria-label="Next hole">
 						<i class="ph ph-caret-right" aria-hidden="true" />
@@ -584,7 +603,7 @@ export default function Putting() {
 							{(c, i) => (
 								<button class="pg-course-btn" classList={{ 'is-on': i() === courseIdx() }} type="button" onClick={() => { newRound(i()); donePick() }}>
 									<strong>{c.name}</strong>
-									<span class="pg-muted">{c.major} 2026</span>
+									<span class="pg-muted">{tagline(c)}</span>
 								</button>
 							)}
 						</For>
@@ -725,7 +744,7 @@ export default function Putting() {
 							{(c, i) => (
 								<button class="pg-course-btn" classList={{ 'is-on': i() === courseIdx() }} type="button" onClick={() => guard(() => { newRound(i()); setMenu(false) })}>
 									<strong>{c.name}</strong>
-									<span class="pg-muted">{c.major} 2026</span>
+									<span class="pg-muted">{tagline(c)}</span>
 								</button>
 							)}
 						</For>
@@ -735,7 +754,7 @@ export default function Putting() {
 					<h2>Free play</h2>
 					<p class="pg-muted">Jump to any hole on {course().name}. Scores aren't kept.</p>
 					<div class="pg-holes">
-						<For each={course().holes}>
+						<For each={hole() ? loaded()!.holes : []}>
 							{(h, i) => (
 								<button class="pg-hole-btn" classList={{ 'is-on': mode() === 'free' && i() === holeIdx() }} type="button" title={h.name} onClick={() => guard(() => { setMode('free'); setFinished(false); setDoneOpen(false); setHoleIdx(i()); setUp(); setMenu(false) })}>
 									{h.n}

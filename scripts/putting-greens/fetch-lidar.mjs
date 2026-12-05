@@ -1,8 +1,8 @@
-// One-off: real green slopes from 1 m LiDAR. US courses use USGS 3DEP
-// (public domain); Birkdale uses the Environment Agency's composite DTM
-// (Open Government Licence). Writes src/components/putting-greens/lidar/<course>.json:
+// Real green slopes from 1 m LiDAR. The source is the course's `lidar` in
+// courses.json: USGS 3DEP (public domain) or the Environment Agency's composite
+// DTM (Open Government Licence). Writes src/components/putting-greens/lidar/<course>.json:
 //   node scripts/putting-greens/fetch-lidar.mjs augusta [cacheDir]
-// Needs greens.json with each hole's `at` (from fetch-greens.mjs).
+// Needs greens/<course>.json with each hole's `at` (from fetch-greens.mjs).
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,7 +10,7 @@ import { join } from 'node:path'
 const SERVICE = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage'
 const EA_WCS = 'https://environment.data.gov.uk/spatialdata/lidar-composite-digital-terrain-model-dtm-1m/wcs'
 const EA_COVERAGE = '13787b9a-26a4-4775-8523-806d13af58fc__Lidar_Composite_Elevation_DTM_1m'
-const SOURCES = { birkdale: 'Environment Agency LiDAR composite DTM 1 m' }
+const SOURCES = { 'usgs-3dep': 'USGS 3DEP 1 m DEM', ea: 'Environment Agency LiDAR composite DTM 1 m' }
 const R = 6371008.8 // same sphere as fetch-greens.mjs, so local metres line up
 const HALF = 80 // WORLD / 2 in green.ts
 const MARGIN = 8 // metres of 1 m grid kept past the green's edge
@@ -22,9 +22,10 @@ if (!courseId) throw new Error('Usage: fetch-lidar.mjs <course> [cacheDir]')
 const cache = process.argv[3] ?? join(tmpdir(), 'putting-greens-lidar')
 mkdirSync(cache, { recursive: true })
 
-const greens = JSON.parse(readFileSync(new URL('../../src/components/putting-greens/greens.json', import.meta.url), 'utf8'))
-const course = greens.courses.find((c) => c.id === courseId)
-if (!course) throw new Error(`No course ${courseId}`)
+const meta = JSON.parse(readFileSync(new URL('./courses.json', import.meta.url), 'utf8')).courses.find((c) => c.id === courseId)
+if (!meta) throw new Error(`No course ${courseId} in courses.json`)
+if (!SOURCES[meta.lidar]) throw new Error(`${courseId}: unknown LiDAR source ${meta.lidar}`)
+const course = JSON.parse(readFileSync(new URL(`../../src/components/putting-greens/greens/${courseId}.json`, import.meta.url), 'utf8'))
 
 async function download(url, file, label) {
 	for (let attempt = 0; ; attempt++) {
@@ -117,7 +118,7 @@ async function squareEA(hole) {
 
 /** Heights (m) on a 1 m grid over the square round the green, row 0 = south. */
 async function square(hole) {
-	if (courseId === 'birkdale') return squareEA(hole)
+	if (meta.lidar === 'ea') return squareEA(hole)
 	const file = join(cache, `${courseId}-${hole.n}.bin`)
 	const n = HALF * 2 + 1
 	if (!existsSync(file)) {
@@ -176,11 +177,14 @@ function inside([x, y], poly) {
 	return hit
 }
 
-const out = { source: SOURCES[courseId] ?? 'USGS 3DEP 1 m DEM', holes: {} }
+const out = { source: SOURCES[meta.lidar], holes: {} }
 for (const hole of course.holes) {
 	const { z: rawZ, n } = await square(hole)
-	if (rawZ.some((v) => !(v > -1000))) {
-		console.warn(`hole ${hole.n}: gaps in the LiDAR, keeping generated contours`)
+	// Any gap in the square: the game keeps the generated contours for this hole.
+	const gaps = rawZ.filter((v) => !(v > -1000)).length
+	if (gaps) {
+		out.holes[hole.n] = { coverage: gaps === rawZ.length ? 'none' : 'partial' }
+		console.warn(`hole ${hole.n}: LiDAR ${out.holes[hole.n].coverage} (${((gaps / rawZ.length) * 100).toFixed(0)}% missing), keeping generated contours`)
 		continue
 	}
 	const z = blur(rawZ, n, SIGMA)
@@ -214,10 +218,11 @@ for (const hole of course.holes) {
 	slopes.sort((a, b) => a - b)
 	const pct = (q) => (slopes[Math.floor(q * (slopes.length - 1))] * 100).toFixed(1)
 	console.log(`hole ${hole.n}: green slope median ${pct(0.5)}%, p95 ${pct(0.95)}%, max ${pct(1)}%`)
-	out.holes[hole.n] = { fine, coarse }
+	out.holes[hole.n] = { coverage: 'full', fine, coarse }
 }
 
 const dest = new URL(`../../src/components/putting-greens/lidar/${courseId}.json`, import.meta.url)
 mkdirSync(new URL('.', dest), { recursive: true })
 writeFileSync(dest, JSON.stringify(out))
-console.log(`wrote ${dest.pathname} (${(readFileSync(dest).length / 1024).toFixed(0)} KB), ${Object.keys(out.holes).length} holes`)
+const full = Object.values(out.holes).filter((h) => h.coverage === 'full').length
+console.log(`wrote ${dest.pathname} (${(readFileSync(dest).length / 1024).toFixed(0)} KB), ${full} of ${course.holes.length} holes full`)
