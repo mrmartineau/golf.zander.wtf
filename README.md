@@ -19,10 +19,11 @@ Formerly Putting Greens on lab.zander.wtf.
   writes `lidar/<course>.json`, with each hole's coverage. Holes without full
   coverage use generated contours.
 - `node scripts/putting-greens/coverage.mjs` lists each course's gaps.
-- The daily's course for each day is in `schedule.json`. Days already in it
-  never change. `node --experimental-strip-types scripts/putting-greens/schedule.ts`
-  adds cycles until it covers 60 days ahead; `pnpm check` warns when fewer
-  than 14 are left.
+- The daily's course for each day is in `schedule.json`, in cycles. A cycle
+  never changes once it has started.
+  `node --experimental-strip-types scripts/putting-greens/schedule.ts` keeps
+  the started cycles and draws the rest again from the course index, to 60
+  days ahead; `pnpm check` warns when fewer than 14 are left.
 
 ## Structure
 

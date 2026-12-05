@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, daySeed, hash, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, daySeed, hash, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
@@ -166,7 +166,6 @@ for (const h of courses[1].holes) {
 	assert.deepEqual(lip(strokeRand(1, 1)), lip(strokeRand(1, 1)), 'same lip-out')
 	assert.notDeepEqual(lip(strokeRand(1, 1)), lip(strokeRand(2, 1)), 'lip-out uses the stroke seed')
 }
-type Roll = ReturnType<typeof simulate>
 
 // Day numbers follow the local calendar day; day 1 is launch day.
 {
@@ -176,6 +175,8 @@ type Roll = ReturnType<typeof simulate>
 	assert.equal(dayNumber(toy, new Date(2027, 0, 1, 23, 59)), 1)
 	assert.equal(dayNumber(toy, new Date(2027, 2, 29, 12)), 88, 'across a clock change')
 	assert.deepEqual([0, 1, 2, 3, 4].map((d) => courseForDay(toy, d)), [undefined, 'a', 'b', 'c', undefined])
+	// A cycle starts a day early here: its first day has begun somewhere on Earth.
+	assert.deepEqual([[2026, 11, 30], [2026, 11, 31], [2027, 0, 1], [2027, 0, 2]].map(([y, m, d]) => startedCycles(toy, new Date(y, m, d, 12))), [0, 1, 1, 2])
 	assert.notEqual(daySeed(1), daySeed(2))
 }
 // The schedule: courses from the index, none twice in a cycle or two days running.
@@ -188,17 +189,25 @@ type Roll = ReturnType<typeof simulate>
 	}
 	const days = schedule.cycles.flat()
 	assert.ok(days.every((id, i) => id !== days[i - 1]), 'a course two days running')
-	// Days already scheduled never change: next and main's schedules start this one.
-	const root = new URL('../../../', import.meta.url)
+	// Cycles that have started never change, nor does launch day once it has come.
+	// Checked against next and main's schedules, so it runs locally only.
+	const git = (...args: string[]) => execFileSync('git', args, { cwd: new URL('../../../', import.meta.url), stdio: ['ignore', 'pipe', 'ignore'] }).toString()
 	for (const ref of ['origin/next', 'origin/main']) {
+		try {
+			git('rev-parse', '--verify', ref)
+		} catch {
+			console.warn(`No ${ref}: fetch it so the check can compare the schedule`)
+			continue
+		}
 		let old: Schedule
 		try {
-			old = JSON.parse(execFileSync('git', ['show', `${ref}:src/components/putting-greens/schedule.json`], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString())
+			old = JSON.parse(git('show', `${ref}:src/components/putting-greens/schedule.json`))
 		} catch {
-			continue // not on that branch yet
+			continue // no schedule on that branch yet
 		}
-		assert.equal(schedule.launch, old.launch, `launch day changed from ${ref}`)
-		assert.deepEqual(schedule.cycles.slice(0, old.cycles.length), old.cycles, `scheduled days changed from ${ref}`)
+		const started = startedCycles(old)
+		if (started) assert.equal(schedule.launch, old.launch, `launch day changed from ${ref}`)
+		assert.deepEqual(schedule.cycles.slice(0, started), old.cycles.slice(0, started), `a started cycle changed from ${ref}`)
 	}
 	const left = days.length - Math.max(0, dayNumber(schedule))
 	if (left < 14) console.warn(`The daily schedule runs out in ${left} days: run scripts/putting-greens/schedule.ts`)

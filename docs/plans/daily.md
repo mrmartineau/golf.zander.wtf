@@ -82,7 +82,7 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 - [x] `daySeed(day)` and `courseForDay(day)` in `green.ts`, reading the
       frozen `schedule.json`, with checks in `green.check.ts`
 - [x] Script to append the next cycle to `schedule.json` (seeded shuffle of
-      the roster at that point); a check that past entries never change
+      the roster at that point); a check that started cycles never change
       (against `origin/next` and `origin/main`, so it runs locally: CI
       doesn't run `pnpm check`)
 - [x] Chip spin and the lip-out wobble from a per-stroke seed

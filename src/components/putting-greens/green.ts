@@ -550,6 +550,23 @@ export function dayNumber(s: Schedule, date = new Date()) {
 /** The round seed for a day: pins and starts come from it with the course and hole. */
 export const daySeed = (day: number) => hash(`day-${day}`)
 
+/**
+ * How many cycles have started. A cycle is frozen from its first day; the
+ * cycles after it can still be redrawn, so a new course joins the next one.
+ * Counts from tomorrow on this clock, since that day has begun somewhere on Earth.
+ */
+export function startedCycles(s: Schedule, date = new Date()) {
+	const today = dayNumber(s, date) + 1
+	let first = 1
+	let n = 0
+	for (const c of s.cycles) {
+		if (first > today) break
+		n++
+		first += c.length
+	}
+	return n
+}
+
 /** The course id for a day, or undefined before launch or past the end of the schedule. */
 export function courseForDay(s: Schedule, day: number) {
 	let i = day - 1

@@ -126,7 +126,7 @@ export class GreenScene {
 	// The hole's seed, the strokes struck on it, and the current stroke's random numbers.
 	private seed = 0
 	private strokes = 0
-	private rand: () => number = Math.random
+	private rand!: () => number
 	private rolling = false
 	private sinking = 0
 	private view: Orbit = { target: new THREE.Vector3(), yaw: 0, pitch: 0.3, dist: 10 }
