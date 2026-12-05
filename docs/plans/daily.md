@@ -2,7 +2,8 @@
 
 Turn Short Game into a daily: one course, 18 holes, the same pins and start
 spots for everyone, and a leaderboard for each day. Separate from the course
-work (`courses.md`); this runs fine on the 4 courses we have.
+work (`courses.md`); this runs fine on the 4 courses we have. Ships with the
+courses as v2: see `v2.md` for branches, shared ground and the order of work.
 
 ## Rules
 
@@ -23,7 +24,7 @@ work (`courses.md`); this runs fine on the 4 courses we have.
 - **Past days** are playable from a calendar, unranked. Their score shows
   next to that day's board but isn't saved to it.
 - **Free play** stays: any course, random pins, unranked. The old
-  per-course boards are retired.
+  per-course boards move to `/v1` with the old game (see `v2.md`).
 - **Chip backspin** stays random to the player, but comes from
   `hash(day, hole, stroke)`, not `Math.random()`. The lip-out wobble in
   `step()` too. The game looks the same, and the server can replay a round
@@ -114,9 +115,10 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       `GET /api/daily?day=` board
 - [ ] Board after the round, with your position and the field size
 - [ ] Past day's score shown beside that day's board, not saved
-- [ ] Retire the old per-course boards: stop free-play posts, drop the
-      leaderboard from free play, remove `GET/POST /api/putting-scores`
-      (keep the `putting_scores` table for the visitor-id claim)
+- [ ] Stop v2 using the old per-course boards: no free-play posts, no
+      leaderboard in free play. Keep `/api/putting-scores` and the
+      `putting_scores` table: `/v1` still uses them (see `v2.md`), and the
+      visitor-id claim reads the table
 
 ### 5. Share
 - [ ] Share card text and emoji grid

@@ -2,7 +2,8 @@
 
 Add about 25 of the world's top courses that have open 1 m LiDAR. Separate
 from the daily game work (`daily.md`): every course added here joins free
-play straight away, and the daily rotation once that ships.
+play straight away, and the daily rotation once that ships. Ships with the
+daily as v2: see `v2.md` for branches, shared ground and the order of work.
 
 ## Constraints
 
@@ -40,7 +41,8 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
       `way/123` or `relation/456`, stimp, LiDAR source, tags)
 - [ ] Replace `major` with `tags` (e.g. `major-2026`, `open-rota`, `links`)
       so the picker and real-world tie-ins can group courses
-- [ ] Make the API's `COURSES` set come from the index, not a hard-coded list
+- [ ] New APIs read courses from the index. Leave `/api/putting-scores`
+      on its hard-coded 4: it's v1's API now (see `v2.md`)
 - [ ] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
 - [ ] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
       `none`) into the course's LiDAR file; `loadLidar` only sets
