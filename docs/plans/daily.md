@@ -16,7 +16,8 @@ work (`courses.md`); this runs fine on the 4 courses we have.
   can replay today's course as often as they like, unranked.
 - **Past days** are playable from a calendar, unranked. Their score shows
   next to that day's board but isn't saved to it.
-- **Free play** stays: any course, random pins, unranked.
+- **Free play** stays: any course, random pins, unranked. The old
+  per-course boards are retired.
 - **Chip backspin** stays random to the player, but comes from
   `hash(day, hole, stroke)`, not `Math.random()`. The lip-out wobble in
   `step()` too. The game looks the same, and the server can replay a round
@@ -42,7 +43,7 @@ work (`courses.md`); this runs fine on the 4 courses we have.
   - **Points**: each day, points = the share of the field you beat (0–100),
     summed over the period
   - **Best of**: best 5 of 7 days for the week, best 20 for the month
-    (year to decide, maybe best 200)
+    (year to decide: best 250 matches the week and month's ~70%)
   - **Every day**: only players who played every day of the period, ranked
     by total strokes
 - Weeks start on Monday. Finished periods never change, so cache them.
@@ -58,13 +59,13 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 - **Share card**: "Short Game #123 · Pebble Beach · 68 (−4)", a line of emoji
   per hole (birdie, par, bogey…), and a link. Native share sheet, copy fallback.
 - **Weekly major**: Thursday to Sunday on one course, one round a day with new
-  pins each round. Cut after round 2. Its own leaderboard.
+  pins each round, no cut. Its own leaderboard.
 - **Real-world tie-ins**: in the week of a real major, the weekly major and the
   daily are on that course (when we have it). Driven by a dated list.
 - **Challenge a friend**: a link to a fixed seed and course. Both of you play
   it and see each other's scores. Unranked.
 - **Achievements**: badges on the profile. Chip-in, putt over 15 m, bogey-free
-  round, under par, a 7-day streak, made the cut, won a day…
+  round, under par, a 7-day streak, won a major, won a day…
 
 ## Checklist
 
@@ -100,8 +101,9 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       `GET /api/daily?day=` board
 - [ ] Board after the round, with your position and the field size
 - [ ] Past day's score shown beside that day's board, not saved
-- [ ] Decide what happens to the old per-course boards (keep as course
-      records from free play, or retire)
+- [ ] Retire the old per-course boards: stop free-play posts, drop the
+      leaderboard from free play, remove `GET/POST /api/putting-scores`
+      (keep the `putting_scores` table for the visitor-id claim)
 
 ### 5. Share
 - [ ] Share card text and emoji grid
@@ -125,8 +127,7 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 ### 8. Weekly major
 - [ ] Course for each week (seeded, or from the real-world list)
 - [ ] Rounds 1–4 Thursday to Sunday, one each day, new pins each round
-- [ ] Cut after round 2 (top 50% and ties, to decide)
-- [ ] Major leaderboard, with the cut line and rounds shown
+- [ ] Major leaderboard, total over 4 rounds, each round shown
 - [ ] Champions list
 
 ### 9. Real-world tie-ins
