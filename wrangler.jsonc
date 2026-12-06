@@ -16,7 +16,7 @@
 			"migrations_dir": "migrations"
 		}
 	],
-	// Score posts, per IP (src/pages/api/putting-scores.ts).
+	// Score posts and player claims, per IP (src/pages/api/putting-scores.ts, src/lib/players.ts).
 	"ratelimits": [
 		{
 			"name": "SCORES_LIMIT",

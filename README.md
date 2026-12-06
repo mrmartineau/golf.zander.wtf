@@ -4,7 +4,8 @@ Short Game: a 3D pitch-and-putt game (Solid + Three.js) on the real greens of th
 2026 majors — Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale.
 Each hole starts 10–20 m off the green: pitch it on, with random backspin, then
 putt out. A daily game: the same course and pins for everyone each day, with
-past days to play again. Free play on any course, with a shared leaderboard
+past days to play again. A daily player picks a username; a link or QR code
+signs them in on another device. Free play on any course, with a shared leaderboard
 per course.
 
 Formerly Putting Greens on lab.zander.wtf.
@@ -37,8 +38,11 @@ src/
   layouts/Layout.astro        Shell — ZUI CSS, theme tokens, footer
   pages/index.astro           The game page
   pages/v1.astro              The v1 game page (noindex)
-  pages/api/putting-scores.ts Leaderboard API (D1, binding DB)
-migrations/                   D1 schema for the leaderboard
+  pages/claim.astro           Signs a device in as a daily player (noindex)
+  pages/api/putting-scores.ts Per-course leaderboard API (D1, binding DB)
+  pages/api/players*          Daily players: claim a name, sign in, new token
+  lib/players.ts              Tokens and auth for the players API
+migrations/                   D1 schema for the leaderboards and players
 docs/plans/                   Plans for upcoming work
 scripts/putting-greens/       Data fetch scripts
 ```
