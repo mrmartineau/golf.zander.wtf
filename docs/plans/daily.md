@@ -112,7 +112,6 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       player. `GET /api/players?name=` says if a name is free
 - [x] Auth by `Authorization: Bearer <token>`: `playerFrom` in
       `src/lib/players.ts`; `GET /api/players/me` uses it now
-- [ ] Auth on the daily score post (step 4)
 - [x] Name picker on first finish; check availability as they type. Also
       under Player in the menu, for anyone who skips it
 - [x] Transfer link and QR code; `/claim` page signs the device in. It asks
@@ -123,8 +122,8 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
 
 ### 4. Daily leaderboard
 - [x] Migration: `daily_rounds (player_id, day, course, holes, strokes,
-      version, created_at, PRIMARY KEY (player_id, day))`; the key means the
-      first round wins (`0004_daily_rounds.sql`)
+      version, created_at, PRIMARY KEY (player_id, day, version))`; the key
+      means the first round wins, per rules version (`0004_daily_rounds.sql`)
 - [x] Auth on the daily score post
 - [x] A 401 clears the stored player: its token was renewed on another device
       (`lostToken` in `PlayerPanel.tsx`, which first tries a waiting token)

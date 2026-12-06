@@ -313,7 +313,7 @@ export default function Putting() {
 		setRanked(d === today() && !results()[d])
 		resume = saved ?? null
 		start = saved?.start
-		if (ranked() && !start) startFor(d).then((t) => day() === d && (start = t))
+		if (ranked() && !start) startFor(d).then((t) => day() === d && (start ??= t))
 		startRound(courseOfDay(d), daySeed(d), d, saved?.card)
 	}
 
@@ -481,7 +481,21 @@ export default function Putting() {
 
 	/** Post ranked rounds not yet on the board: when a round ends, and once the player has a name. One run at a time. */
 	let posting: Promise<void> | undefined
-	const postPending = () => (posting ??= postAll().finally(() => (posting = undefined)))
+	let again = false
+	function postPending() {
+		// A call during a run (a new player, say) runs it once more after.
+		if (posting) {
+			again = true
+			return posting
+		}
+		posting = (async () => {
+			do {
+				again = false
+				await postAll()
+			} while (again)
+		})().finally(() => (posting = undefined))
+		return posting
+	}
 	async function postAll() {
 		const p = player()
 		if (!p) return
@@ -498,10 +512,11 @@ export default function Putting() {
 				})
 				if (res.status === 401) return lostToken(p.token)
 				// On the board, or refused for good (a round from another device got there first, the day is over): stop trying.
+				// Not on 429: too many tries just means later.
 				if (res.ok || (res.status < 500 && res.status !== 429)) markPosted(d)
 				if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error)
 			} catch (error) {
-				if (d === day()) setPostError((error as Error).message || "Couldn't reach the server. It tries again next time you open the game.")
+				if (d === day()) setPostError(error instanceof TypeError ? "Couldn't reach the server. It tries again next time you open the game." : (error as Error).message || "Couldn't save the round. Try again later.")
 			}
 		}
 	}

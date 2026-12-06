@@ -75,7 +75,7 @@ Set it once in production, and in `.dev.vars` (git-ignored) for local dev:
 
 ```sh
 openssl rand -hex 32 | pnpm exec wrangler secret put DAILY_SECRET
-printf 'DAILY_SECRET=%s\n' "$(openssl rand -hex 32)" > .dev.vars
+printf 'DAILY_SECRET=%s\n' "$(openssl rand -hex 32)" >> .dev.vars
 ```
 
 Changing it voids the start tokens of rounds in play.
