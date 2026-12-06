@@ -1,7 +1,8 @@
 # golf.zander.wtf
 
-Short Game: a 3D pitch-and-putt game (Solid + Three.js) on the real greens of the
-2026 majors — Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale.
+Short Game: a 3D pitch-and-putt game (Solid + Three.js) on the real greens of
+21 top courses: the 2026 majors (Augusta National, Aronimink, Shinnecock Hills,
+Royal Birkdale) and 17 more in the US, from Pebble Beach to Pacific Dunes.
 Each hole starts 10–20 m off the green: pitch it on, with random backspin, then
 putt out. A daily game: the same course and pins for everyone each day, with
 past days to play again. A daily player picks a username; a link or QR code
@@ -14,9 +15,12 @@ Formerly Putting Greens on lab.zander.wtf.
 
 - The course list is `scripts/putting-greens/courses.json`: id, name,
   country, OSM element, stimp, LiDAR source and tags. Add a course there.
+  When the OSM area holds more than 1 course, `holes: { tag, match }` keeps
+  only the hole lines whose tag matches the regex.
 - Green shapes, bunkers, fairways, water and trees come from OpenStreetMap:
   `node scripts/putting-greens/fetch-greens.mjs` writes `greens/<course>.json`
-  for every course, and the game's index, `courses.json`.
+  for every course, and the game's index, `courses.json`. `COURSES=id,id`
+  fetches only those courses, and keeps the others as they are.
 - Slopes come from 1 m LiDAR (USGS 3DEP for the US courses, the Environment
   Agency for England): `node scripts/putting-greens/fetch-lidar.mjs <course>`
   writes `lidar/<course>.json`, with each hole's coverage. Holes without full

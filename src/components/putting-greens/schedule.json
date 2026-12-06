@@ -1,21 +1,8 @@
 {
 	"launch": "2027-01-01",
 	"cycles": [
-		["birkdale","shinnecock","aronimink","augusta"],
-		["aronimink","shinnecock","augusta","birkdale"],
-		["augusta","aronimink","birkdale","shinnecock"],
-		["augusta","birkdale","aronimink","shinnecock"],
-		["birkdale","shinnecock","augusta","aronimink"],
-		["shinnecock","birkdale","aronimink","augusta"],
-		["shinnecock","augusta","birkdale","aronimink"],
-		["birkdale","aronimink","shinnecock","augusta"],
-		["birkdale","aronimink","shinnecock","augusta"],
-		["shinnecock","aronimink","augusta","birkdale"],
-		["aronimink","shinnecock","birkdale","augusta"],
-		["birkdale","augusta","shinnecock","aronimink"],
-		["augusta","aronimink","birkdale","shinnecock"],
-		["augusta","aronimink","shinnecock","birkdale"],
-		["aronimink","birkdale","shinnecock","augusta"],
-		["aronimink","shinnecock","augusta","birkdale"]
+		["cypress-point","whistling-straits","pacific-dunes","chicago","pebble-beach","sawgrass","shinnecock","augusta","bethpage","oakmont","fishers-island","kiawah","sand-hills","pine-valley","merion","aronimink","pinehurst","riviera","ngla","winged-foot","birkdale"],
+		["pacific-dunes","merion","shinnecock","chicago","augusta","aronimink","bethpage","cypress-point","fishers-island","winged-foot","ngla","kiawah","sand-hills","sawgrass","birkdale","oakmont","whistling-straits","pine-valley","pinehurst","pebble-beach","riviera"],
+		["cypress-point","sawgrass","bethpage","augusta","pine-valley","pebble-beach","ngla","pinehurst","merion","sand-hills","whistling-straits","pacific-dunes","winged-foot","shinnecock","oakmont","kiawah","aronimink","birkdale","fishers-island","riviera","chicago"]
 	]
 }

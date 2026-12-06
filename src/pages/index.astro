@@ -3,7 +3,7 @@ import Layout from '../layouts/Layout.astro'
 import Putting from '../components/putting-greens/Putting'
 
 const description =
-	'A 3D pitch-and-putt game on the real greens of the 2026 majors: Augusta National, Aronimink, Shinnecock Hills and Royal Birkdale. Pitch on from off the green, then putt out. Fewest shots wins.'
+	'A 3D pitch-and-putt game on the real greens of top golf courses: the 2026 majors, Pebble Beach, Pinehurst No. 2, Oakmont, TPC Sawgrass and more. Pitch on from off the green, then putt out. Fewest shots wins.'
 
 const jsonLd = {
 	'@context': 'https://schema.org',
@@ -19,15 +19,16 @@ const jsonLd = {
 }
 ---
 
-<Layout title="Short Game: pitch and putt the 2026 majors" {description} image="/og.jpg">
+<Layout title="Short Game: pitch and putt the world's great greens" {description} image="/og.jpg">
 	<main class="pg-page">
 		<h1 class="sr-only">Short Game</h1>
 		<Putting client:only="solid-js">
 			<!-- Shown until the game loads, and the only text crawlers that skip JavaScript see. -->
 			<div slot="fallback" class="pg-loading">
 				<p>
-					Pitch and putt on the real greens of this year's four majors: Augusta National (The Masters), Aronimink (PGA Championship),
-					Shinnecock Hills (U.S. Open) and Royal Birkdale (The Open). The shapes come from OpenStreetMap and the slopes from 1 m LiDAR
+					Pitch and putt on the real greens of top golf courses: Pebble Beach, Pinehurst No. 2, Oakmont, TPC Sawgrass and this year's
+					four majors, Augusta National (The Masters), Aronimink (PGA Championship), Shinnecock Hills (U.S. Open) and Royal Birkdale
+					(The Open). The shapes come from OpenStreetMap and the slopes from 1 m LiDAR
 					scans, so every break is where it is on the course.
 				</p>
 				<p>Each hole starts off the green: pitch it on, then putt out. Par is 54 for 18 holes. Can you break it? Play today's round to get on the daily board, then go for the top spot.</p>

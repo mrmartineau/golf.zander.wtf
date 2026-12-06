@@ -188,7 +188,8 @@ function pitchSpot(outline: Poly, from: Pt, rand: () => number, s: Surface): Pt 
 
 /**
  * Pin: a random spot at least 3 m inside the edge (less on tiny greens), and,
- * given the surface, no steeper than PIN_SLOPE where the green allows it.
+ * given the surface, no steeper than PIN_SLOPE, or on the green's flattest
+ * tenth where it has no such spot.
  * Ball: given the surface and where the hole is played `from`, off the green
  * for a pitch (see pitchSpot). Otherwise on the green, as far from the pin as
  * the green allows, picked at random among spots within a metre of that
@@ -207,8 +208,10 @@ export function placeHole(outline: Poly, rand: () => number, surface?: Surface, 
 	const margin = Math.max(deepest * 0.6, -3) // 3 m in, or 60% of the way in on narrow greens
 	let pins = cells.filter((c) => c.d <= margin)
 	if (surface) {
-		const flat = pins.filter((c) => Math.hypot(...slope(surface, c.p[0], c.p[1])) <= PIN_SLOPE)
-		if (flat.length >= 4) pins = flat
+		const sloped = pins.map((c) => ({ c, s: Math.hypot(...slope(surface, c.p[0], c.p[1])) }))
+		const flat = sloped.filter((x) => x.s <= PIN_SLOPE)
+		// A steep green (Cypress Point 9): its flattest tenth.
+		pins = (flat.length >= 4 ? flat : sloped.sort((a, b) => a.s - b.s).slice(0, Math.max(4, sloped.length / 10))).map((x) => x.c)
 	}
 	const pin = pins[Math.floor(rand() * pins.length)].p
 	const off = surface && from && pitchSpot(outline, from, rand, surface)
