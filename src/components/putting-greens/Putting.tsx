@@ -2,7 +2,7 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import index from './courses.json'
 import schedule from './schedule.json'
-import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, isChip, placeHole, RULES_VERSION, rng, HOLES, MAX_STROKES, yd } from './green'
+import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, todaySomewhere, isChip, placeHole, RULES_VERSION, rng, HOLES, MAX_STROKES, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
 import PlayerPanel, { lostToken, player } from './PlayerPanel'
@@ -300,6 +300,7 @@ export default function Putting() {
 		setRoundSeed(seed)
 		setFinished(false)
 		setDoneOpen(false)
+		setPostError('')
 		setHoleIdx(Math.max(0, start.findIndex((n) => n == null)))
 		setUp()
 	}
@@ -320,6 +321,8 @@ export default function Putting() {
 	function keep(shot?: Shot) {
 		const d = day()
 		if (d == null || mode() !== 'round' || finished()) return
+		// No start token yet (offline when the round began): ask again.
+		if (ranked() && !start) startFor(d).then((t) => day() === d && (start ??= t))
 		saveProgress(d, { card: card(), hole: holeIdx(), putts: putts(), spot: lastSpot, hits, shot, start })
 	}
 	function finishDay(d: number) {
@@ -476,21 +479,22 @@ export default function Putting() {
 			.then((b: { start?: string }) => b.start)
 			.catch(() => undefined)
 
-	/** Post ranked rounds not yet on the board: when a round ends, and once the player has a name. */
-	async function postPending() {
+	/** Post ranked rounds not yet on the board: when a round ends, and once the player has a name. One run at a time. */
+	let posting: Promise<void> | undefined
+	const postPending = () => (posting ??= postAll().finally(() => (posting = undefined)))
+	async function postAll() {
 		const p = player()
 		if (!p) return
 		for (const [key, r] of Object.entries(results())) {
 			const d = Number(key)
-			// Older days are over everywhere, so the board won't take them.
-			if (!r.ranked || r.posted || d < today() - 1) continue
+			// A day over everywhere: the board won't take it.
+			if (!r.ranked || r.posted || !todaySomewhere(SCHEDULE, d)) continue
 			setPostError('')
 			try {
-				const start = r.start ?? (await startFor(d))
 				const res = await fetch('/api/daily', {
 					method: 'POST',
 					headers: { authorization: `Bearer ${p.token}`, 'content-type': 'application/json' },
-					body: JSON.stringify({ day: d, holes: r.card, start, version: RULES_VERSION }),
+					body: JSON.stringify({ day: d, holes: r.card, start: r.start, version: RULES_VERSION }),
 				})
 				if (res.status === 401) return lostToken(p.token)
 				// On the board, or refused for good (a round from another device got there first, the day is over): stop trying.
@@ -514,9 +518,9 @@ export default function Putting() {
 		boardLoad = new AbortController()
 		setBoard(null)
 		setBoardError(false)
-		// An unranked round asks where it would have placed.
+		// A ranked round asks for its place; an unranked one, where it would have placed.
 		const q = ranked() ? '' : `&strokes=${total()}`
-		const token = player()?.token
+		const token = ranked() ? player()?.token : undefined
 		try {
 			const r = await fetch(`/api/daily?day=${d}${q}`, { signal: boardLoad.signal, headers: token ? { authorization: `Bearer ${token}` } : {} })
 			if (!r.ok) throw new Error()
@@ -527,13 +531,13 @@ export default function Putting() {
 		}
 	}
 	// Post what's waiting when the game opens, a daily round ends, or the player picks a name; then show the day's board.
-	createEffect(
-		on([doneOpen, player], async ([open]) => {
-			await postPending()
-			const d = day()
-			if (open && d != null && finished()) loadDayBoard(d)
-		}),
-	)
+	async function sync() {
+		await postPending()
+		const d = day()
+		if (doneOpen() && d != null && finished()) loadDayBoard(d)
+	}
+	createEffect(on(player, sync))
+	createEffect(on(doneOpen, (open) => open && sync()))
 	createEffect(on([menu, pick], ([m, p]) => (m || p) && refresh()))
 	// A start screen left open past midnight moves on to the new day.
 	const dayTimer = setInterval(() => setNow(today()), 60_000)

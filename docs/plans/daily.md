@@ -132,7 +132,8 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       (only if that day is "today" somewhere); calendar replays skip it.
       Signed with the `DAILY_SECRET` Worker secret (`src/lib/daily.ts`)
 - [x] `POST /api/daily` needs the start token, rejects a second round,
-      `GET /api/daily?day=` board
+      `GET /api/daily?day=` board. A round posted less than 2 minutes
+      after its start token is refused (`MIN_ROUND`)
 - [x] Board after the round, with your position and the field size. A
       ranked round posts as soon as the player has a name, even later from
       the menu

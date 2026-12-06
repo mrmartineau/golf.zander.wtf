@@ -1,6 +1,11 @@
 // Start tokens for the daily board (src/pages/api/daily*): `<day>.<issued ms>.<HMAC>`,
 // signed with the DAILY_SECRET Worker secret. The server issues one only
 // while the day is today somewhere, and takes a round only with one.
+// ponytail: a guess at the fastest real 18 holes. Raise it if quick rounds
+// look scripted; step 7's server replay is the real check.
+/** A round posted sooner than this after its start token is a script. */
+export const MIN_ROUND = 2 * 60_000
+
 const enc = new TextEncoder()
 const b64url = (b: ArrayBuffer) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const unb64url = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0))

@@ -7,7 +7,7 @@ import type { APIRoute } from 'astro'
 import { env } from 'cloudflare:workers'
 import { HOLES, MAX_STROKES, RULES_VERSION as VERSION, type Schedule, courseForDay, todaySomewhere } from '../../components/putting-greens/green'
 import schedule from '../../components/putting-greens/schedule.json'
-import { checkStart } from '../../lib/daily'
+import { MIN_ROUND, checkStart } from '../../lib/daily'
 import { json, playerFrom } from '../../lib/players'
 
 export const prerender = false
@@ -19,6 +19,7 @@ async function board(db: D1Database, day: number, playerId?: number, strokes?: n
 	// Fewest strokes, then the first to reach the server.
 	const order = 'ORDER BY r.strokes, r.created_at, r.rowid'
 	const [scores, field, me, would] = await db.batch([
+		// ponytail: the place and would-place queries run even when unasked for: cheap, and one batch.
 		db.prepare(`SELECT p.username AS name, r.strokes, p.country FROM daily_rounds r JOIN players p ON p.id = r.player_id WHERE r.day = ?1 AND r.version = ?2 ${order} LIMIT ?3`).bind(day, VERSION, TOP),
 		db.prepare('SELECT count(*) AS n FROM daily_rounds WHERE day = ? AND version = ?').bind(day, VERSION),
 		db.prepare(`SELECT place, strokes FROM (SELECT r.player_id, r.strokes, row_number() OVER (${order}) AS place FROM daily_rounds r WHERE r.day = ?1 AND r.version = ?2) WHERE player_id = ?3`).bind(day, VERSION, playerId ?? null),
@@ -56,7 +57,9 @@ export const POST: APIRoute = async ({ request }) => {
 	}
 	const d = day as number
 	if (!todaySomewhere(SCHEDULE, d)) return json({ error: "That day is over everywhere, so it can't be ranked" }, 403)
-	if ((await checkStart(env.DAILY_SECRET, start, d)) == null) return json({ error: 'Invalid start token' }, 403)
+	const issued = await checkStart(env.DAILY_SECRET, start, d)
+	if (issued == null) return json({ error: "This round has no start from the server, so it can't be ranked" }, 403)
+	if (Date.now() - issued < MIN_ROUND) return json({ error: 'That was too quick for 18 holes' }, 403)
 	// A round takes minutes, so more than a few posts a minute from one IP is a script.
 	const ip = request.headers.get('cf-connecting-ip') ?? 'unknown'
 	if (!(await env.SCORES_LIMIT.limit({ key: `daily:${ip}` })).success) return json({ error: 'Too many scores, try again soon' }, 429)
@@ -64,6 +67,6 @@ export const POST: APIRoute = async ({ request }) => {
 	const saved = await env.DB.prepare('INSERT INTO daily_rounds (player_id, day, course, holes, strokes, version) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING 1')
 		.bind(player.id, d, course, JSON.stringify(holes), strokes, VERSION)
 		.first()
-	if (!saved) return json({ error: 'You already have a round on this day', ...(await board(env.DB, d, player.id)) }, 409)
-	return json(await board(env.DB, d, player.id), 201)
+	if (!saved) return json({ error: 'You already have a round on this day' }, 409)
+	return json({}, 201)
 }
