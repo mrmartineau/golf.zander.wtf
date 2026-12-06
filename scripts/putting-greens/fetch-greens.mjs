@@ -177,7 +177,7 @@ for (const course of LIST.courses) {
 	}
 	const trees = elements.filter((e) => e.type === 'node' && tag(e, 'natural', 'tree'))
 	// Not culverts: a stream in a pipe under the course.
-	const streams = elements.filter((e) => e.type === 'way' && e.tags?.waterway && !e.tags.tunnel && e.geometry?.length > 1)
+	const streams = elements.filter((e) => e.type === 'way' && e.tags?.waterway && (!e.tags.tunnel || e.tags.tunnel === 'no') && e.geometry?.length > 1)
 
 	const byHole = new Map()
 	for (const h of holes) {
@@ -208,6 +208,16 @@ for (const course of LIST.courses) {
 				.filter((p) => !(Math.abs(area(p) - area(outline)) < 1 && Math.hypot(p[0][0] - outline[0][0], p[0][1] - outline[0][1]) < 1))
 		// Where the approach comes from: the hole line's second-last point.
 		const from = proj(h.geometry.at(-2) ?? h.geometry[0])
+		// Streams, less any run OSM already maps as a water area (mostly inside one).
+		const areas = near(extra.water, 0.8)
+		const water = [
+			...areas,
+			...streams.flatMap((e) =>
+				runs(e.geometry.map(proj))
+					.filter((line) => line.filter((p) => areas.some((a) => inside(p, a))).length * 2 < line.length)
+					.map((line) => strip(simplify(line, 0.3), parseFloat(e.tags.width) || STREAM_WIDTH[e.tags.waterway] || 2.5)),
+			),
+		]
 		const otherGreens = greens.filter((o) => o !== gr).map((o) => ring(o.g, proj)).filter((p) => p.some(([x, y]) => Math.hypot(x, y) < AROUND + 20))
 		outHoles.push({
 			n,
@@ -221,12 +231,7 @@ for (const course of LIST.courses) {
 			approach: [+(from[0]).toFixed(1), +(from[1]).toFixed(1)],
 			bunkers: near(extra.bunker, 0.4),
 			fairway: near(extra.fairway, 0.8),
-			water: [
-				...near(extra.water, 0.8),
-				...streams.flatMap((e) =>
-					runs(e.geometry.map(proj)).map((line) => strip(simplify(line, 0.3), parseFloat(e.tags.width) || STREAM_WIDTH[e.tags.waterway] || 2.5)),
-				),
-			],
+			water,
 			woods: near(extra.woods, 1),
 			greens: otherGreens,
 			trees: trees.map(proj).filter(([x, y]) => Math.hypot(x, y) < AROUND + 15),

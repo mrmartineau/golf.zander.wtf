@@ -429,12 +429,14 @@ export class GreenScene {
 			let geo: THREE.BufferGeometry = new THREE.ShapeGeometry(shape)
 			geo.rotateX(-Math.PI / 2)
 			let level = Math.min(...w.map(([x, y]) => this.surface.height(x, y))) - 0.05
-			// A stream (long and thin: area small for its length) runs downhill, so its
-			// water follows the ground, just under the banks. A pond stays level.
+			// A stream runs downhill, so its water follows the ground, just under the
+			// banks. A pond stays level. A stream is narrow (2 × area / edge is about
+			// its width) or long for its area, like a creek mapped as an area.
 			const edge = w.reduce((s, [x, y], i) => s + Math.hypot(x - w[(i + 1) % w.length][0], y - w[(i + 1) % w.length][1]), 0)
-			if ((4 * Math.PI * Math.abs(THREE.ShapeUtils.area(shape.getPoints()))) / edge ** 2 < 0.15) {
+			const a = Math.abs(THREE.ShapeUtils.area(shape.getPoints()))
+			if ((2 * a) / edge < 4 || (4 * Math.PI * a) / edge ** 2 < 0.15) {
 				// Short triangles, so the water bends with the ground between the banks.
-				geo = new TessellateModifier(1.5, 8).modify(geo)
+				geo = new TessellateModifier(1.5, 16).modify(geo)
 				const pos = geo.attributes.position
 				// Just under the banks (dug 0.16 m at the water's edge), well over the bed.
 				for (let i = 0; i < pos.count; i++) pos.setY(i, this.surface.height(pos.getX(i), -pos.getZ(i), true) - 0.2)
@@ -443,7 +445,9 @@ export class GreenScene {
 			}
 			const mesh = new THREE.Mesh(
 				geo,
-				new THREE.MeshStandardMaterial({ color: '#2a5966', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.9 }),
+				// Opaque: where two waters overlap they meet at one height, and see-through
+				// copies would flicker there.
+				new THREE.MeshStandardMaterial({ color: '#2a5966', roughness: 0.05, metalness: 0.1 }),
 			)
 			mesh.position.y = level
 			this.holeGroup.add(mesh)

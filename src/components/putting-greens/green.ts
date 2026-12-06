@@ -36,8 +36,8 @@ export function addLidar(holes: HoleData[], lidar: Record<string, LidarHole> | u
 /**
  * A closed curve through a polygon's points (centripetal Catmull–Rom). OSM
  * maps a bunker with a dozen points, and straight lines between them show.
- * The curve keeps every mapped point, bends along each edge, and never loops.
- * About a point a metre, at most 8 an edge.
+ * The curve keeps every mapped point and bends along each edge, with no
+ * cusp or loop inside an edge. A point every 1.5 m, at most 6 an edge.
  */
 export function smoothPoly(poly: Poly): Poly {
 	const p = poly.filter(([x, y], i) => {
@@ -56,7 +56,7 @@ export function smoothPoly(poly: Poly): Poly {
 			const k = (t - ta) / (tb - ta)
 			return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
 		}
-		const steps = Math.min(8, Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]))))
+		const steps = Math.min(6, Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 1.5)))
 		for (let s = 0; s < steps; s++) {
 			const t = t1 + ((t2 - t1) * s) / steps
 			const a1 = lerp(p0, p1, 0, t1, t)
@@ -337,6 +337,8 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 	const fairway = boxed(hole.fairway)
 	const near = (polys: { p: Poly; b: ReturnType<typeof bounds> }[], x: number, y: number) =>
 		polys.filter(({ b }) => x > b.x0 - 2 && x < b.x1 + 2 && y > b.y0 - 2 && y < b.y1 + 2).map(({ p }) => p)
+	/** How deep the water beds are dug here. The deepest, not the sum, where two overlap. */
+	const dug = (x: number, y: number) => Math.max(0, ...near(water, x, y).map((w) => 0.6 * smooth(0.5, -1, signedDist([x, y], w))))
 
 	const lidar = flat ? undefined : hole.lidar
 	/** Surveyed ground: the 1 m grid near the green, the 4 m grid past it. */
@@ -350,7 +352,7 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 		// Down to the far ground's level at the map's edge, so it meets the far ring.
 		// ponytail: a steep bank where the real ground is far above or below -0.35.
 		h = -0.35 + (h + 0.35) * smooth(WORLD / 2, WORLD / 2 - 14, Math.max(Math.abs(x), Math.abs(y)))
-		if (!dry) for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
+		if (!dry) h -= dug(x, y)
 		return h
 	}
 
@@ -378,7 +380,7 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 			h += 0.1 * smooth(1.5, 0.2, d) * smooth(-0.6, 0.2, d) // lip
 			h -= 0.55 * smooth(0.2, -1.4, d)
 		}
-		if (!dry) for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
+		if (!dry) h -= dug(x, y)
 		return h
 	}
 

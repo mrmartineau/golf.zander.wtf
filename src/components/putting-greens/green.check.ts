@@ -16,7 +16,7 @@ const courses: CourseData[] = index.courses.map((c) => {
 {
 	const sq: [number, number][] = [[0, 0], [20, 0], [20, 20], [0, 20]]
 	const s = smoothPoly(sq)
-	assert.equal(s.length, 4 * 8, 'at most 8 points an edge')
+	assert.equal(s.length, 4 * 6, 'at most 6 points an edge')
 	for (const p of sq) assert.ok(s.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9), 'mapped point kept')
 	assert.ok(signedDist([10, 0], s) < -0.5, 'edge bends')
 	assert.ok(Math.max(...s.map((p) => signedDist(p, sq))) < 3, 'stays near the mapped shape')
