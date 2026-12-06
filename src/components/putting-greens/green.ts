@@ -282,8 +282,12 @@ export function placeHole(outline: Poly, rand: () => number, surface?: Surface, 
 	if (surface) {
 		const sloped = pins.map((c) => ({ c, s: Math.hypot(...slope(surface, c.p[0], c.p[1])) }))
 		const flat = sloped.filter((x) => x.s <= PIN_SLOPE)
-		// A steep green (Cypress Point 9): its flattest tenth.
-		pins = (flat.length >= 4 ? flat : sloped.sort((a, b) => a.s - b.s).slice(0, Math.max(4, sloped.length / 10))).map((x) => x.c)
+		// A steep green (Cypress Point 9): its flattest tenth, less any spot over
+		// twice the limit when 4 or more are under it. A tenth of a steep green
+		// can reach 11% (Royal Lytham 7).
+		const tenth = sloped.sort((a, b) => a.s - b.s).slice(0, Math.max(4, sloped.length / 10))
+		const gentle = tenth.filter((x) => x.s <= 2 * PIN_SLOPE)
+		pins = (flat.length >= 4 ? flat : gentle.length >= 4 ? gentle : tenth).map((x) => x.c)
 	}
 	const pin = pins[Math.floor(rand() * pins.length)].p
 	const off = surface && from && pitchSpot(outline, from, rand, surface)

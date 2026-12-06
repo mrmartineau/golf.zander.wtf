@@ -52,7 +52,7 @@ const R = rng(1)
 // Holes whose LiDAR has known gaps, by course: they play on generated contours.
 const GAPS: Record<string, number[]> = {}
 // Greens with too few spots of 3% or less: pins go on their flattest tenth.
-const STEEP: Record<string, number[]> = { 'pebble-beach': [9, 11], 'cypress-point': [4, 9, 18], merion: [5], 'sand-hills': [1, 14] }
+const STEEP: Record<string, number[]> = { 'pebble-beach': [9, 11], 'cypress-point': [4, 9, 18], merion: [5], 'sand-hills': [1, 14], lytham: [7] }
 
 // Every course: 18 holes, an index entry that matches its greens, tags the index knows, a credited LiDAR source, full LiDAR or a known gap.
 for (const c of courses) {
