@@ -34,7 +34,7 @@
 		{ "id": "merion", "name": "Merion East", "country": "United States", "osm": "way/225722010", "stimp": 12, "lidar": "usgs-3dep", "tags": ["us-open", "pennsylvania"] },
 		{ "id": "pine-valley", "name": "Pine Valley", "country": "United States", "osm": "way/820204638", "holes": { "tag": "course_name", "match": "^$" }, "stimp": 12, "lidar": "usgs-3dep", "tags": ["new-jersey"] },
 		{ "id": "ngla", "name": "National Golf Links", "country": "United States", "osm": "way/28989103", "stimp": 11, "lidar": "usgs-3dep", "tags": ["new-york"] },
-		{ "id": "winged-foot", "name": "Winged Foot", "country": "United States", "osm": "way/122734591", "stimp": 13, "lidar": "usgs-3dep", "tags": ["new-york"] },
+		{ "id": "winged-foot", "name": "Winged Foot West", "country": "United States", "osm": "way/122734591", "stimp": 13, "lidar": "usgs-3dep", "tags": ["us-open", "pga-championship", "new-york"] },
 		{ "id": "bethpage", "name": "Bethpage Black", "country": "United States", "osm": "way/29468839", "holes": { "tag": "golf:course:name", "match": "^Black$" }, "stimp": 12, "lidar": "usgs-3dep", "tags": ["us-open", "pga-championship", "ryder-cup", "new-york"] },
 		{ "id": "sand-hills", "name": "Sand Hills", "country": "United States", "osm": "way/675110718", "stimp": 11, "lidar": "usgs-3dep", "tags": ["nebraska"] },
 		{ "id": "chicago", "name": "Chicago Golf Club", "country": "United States", "osm": "way/281979769", "stimp": 11, "lidar": "usgs-3dep", "tags": ["us-open", "illinois"] },

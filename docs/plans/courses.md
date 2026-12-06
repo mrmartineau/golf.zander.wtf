@@ -69,7 +69,7 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
 - [x] Check OSM has all 18 greens (and bunkers, fairways) for each; fix
       upstream in OSM where it's missing, don't hand-edit JSON. Six OSM areas
       hold more than 1 course: a `holes` filter picks the right 18. Winged
-      Foot's OSM holes don't say West or East, so it's "Winged Foot"
+      Foot's OSM holes don't say West or East, but their names are West's
 - [x] Fetch greens and LiDAR, run the checks
 - [ ] Play-test each course
 - [x] Set stimp per course (a guess: tune after play-testing)
