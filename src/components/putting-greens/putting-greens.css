@@ -674,3 +674,6 @@
 	margin-block: var(--space-2xs);
 	image-rendering: pixelated;
 }
+.pg-board .is-me {
+	font-weight: bold;
+}

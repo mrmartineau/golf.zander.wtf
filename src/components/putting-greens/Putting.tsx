@@ -2,10 +2,10 @@
 import { For, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import index from './courses.json'
 import schedule from './schedule.json'
-import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, isChip, placeHole, RULES_VERSION, rng, yd } from './green'
+import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, todaySomewhere, isChip, placeHole, RULES_VERSION, rng, HOLES, MAX_STROKES, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
-import PlayerPanel from './PlayerPanel'
+import PlayerPanel, { lostToken, player } from './PlayerPanel'
 import { GreenScene, type SlopeStyle } from './scene'
 import { playChip, playHit, playHole, playLand } from './sound'
 import './putting-greens.css'
@@ -38,12 +38,12 @@ function loadCourse(c: CourseInfo) {
 	return load
 }
 const TOUCH = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
-const MAX_PUTTS = 8 // a hole is picked up at this many
 const PAR = 3 // a pitch on and two putts
-const HOLES = 18
 type Mode = 'round' | 'free'
 type Note = { text: string; tone: 'good' | 'bad' | 'info'; next?: boolean } | null
-type Score = { name: string; putts: number; country: string | null; at: number }
+type DayBoard = { scores: { name: string; strokes: number; country: string | null }[]; field: number; me: { place: number } | null; would: number | null }
+const SUFFIX: Record<string, string> = { one: 'st', two: 'nd', few: 'rd', other: 'th' }
+const ordinal = (n: number) => `${n}${SUFFIX[new Intl.PluralRules('en', { type: 'ordinal' }).select(n)]}`
 
 const store = {
 	get: (k: string) => {
@@ -87,9 +87,12 @@ const launchDate = () => {
  * resume it is played again from `spot`, and the seeded physics sends the
  * ball exactly where it went, so a bad shot can't be taken again.
  */
-type Progress = { card: (number | null)[]; hole: number; putts: number; spot: Pt; hits: number; shot?: Shot }
-/** The first finished round of a day on this device. Ranked when it was played on the day. */
-type DayResult = { card: number[]; ranked: boolean }
+type Progress = { card: (number | null)[]; hole: number; putts: number; spot: Pt; hits: number; shot?: Shot; start?: string }
+/**
+ * The first finished round of a day on this device. Ranked when it was played
+ * on the day; `start` is the server's start token, `posted` once it's on the board.
+ */
+type DayResult = { card: number[]; ranked: boolean; start?: string; posted?: boolean }
 const sum = (card: (number | null)[]) => card.reduce<number>((s, n) => s + (n ?? 0), 0)
 const parText = (shots: number, holes: number) => {
 	const d = shots - holes * PAR
@@ -181,11 +184,9 @@ export default function Putting() {
 	onCleanup(() => wide.removeEventListener('change', onWide))
 	// A question to answer before something throws away a round.
 	const [ask, setAsk] = createSignal<{ title: string; body: string; run: () => void } | null>(null)
-	const [board, setBoard] = createSignal<Score[] | null>(null)
+	const [board, setBoard] = createSignal<DayBoard | null>(null)
 	const [boardError, setBoardError] = createSignal(false)
-	const [name, setName] = createSignal(store.get('putting-name') ?? '')
-	const [submitted, setSubmitted] = createSignal<'idle' | 'sending' | 'done' | 'error'>('idle')
-	const [saveError, setSaveError] = createSignal('')
+	const [postError, setPostError] = createSignal('')
 	let lastSpot: Pt = [0, 0]
 	let noteTimer = 0
 	// The day of a daily round; null for a free round or free play.
@@ -212,6 +213,8 @@ export default function Putting() {
 	// Strokes struck on this hole (penalties aren't strokes), and a mid-hole spot to go back to.
 	let hits = 0
 	let resume: Progress | null = null
+	// The start token of a ranked daily round, from the server when the round began.
+	let start: string | undefined
 
 	const course = createMemo(() => COURSES[courseIdx()])
 	// The course being played, once its holes are in: it can lag course() while they load.
@@ -222,15 +225,11 @@ export default function Putting() {
 	const canMove = () => mode() === 'free' || holed()
 	// Show the Slope tip once the ball sits on the green, when reading the break matters.
 	const slopeTip = () => !slopeSeen() && !slopeOn() && !rolling() && !holed() && putts() > 0 && aim() == null && onGreen()
-	// A free round with holes played, or a finished one not yet on the leaderboard. A daily round is saved as it goes.
-	const atRisk = () => day() == null && mode() === 'round' && ((played() > 0 && !finished()) || (finished() && submitted() !== 'done'))
+	// A free round with holes played. A daily round is saved as it goes.
+	const atRisk = () => day() == null && mode() === 'round' && played() > 0 && !finished()
 	const guard = (run: () => void) => {
 		if (!atRisk()) return run()
-		setAsk(
-			finished()
-				? { title: 'Leave without saving your score?', body: `Your round of ${total()} on ${course().name} isn't on the leaderboard yet.`, run }
-				: { title: 'Leave this round?', body: `You've played ${played()} of ${HOLES} holes on ${course().name}. They won't count.`, run },
-		)
+		setAsk({ title: 'Leave this round?', body: `You've played ${played()} of ${HOLES} holes on ${course().name}. They won't count.`, run })
 	}
 
 	const flash = (n: Note, ms = 2200) => {
@@ -301,7 +300,7 @@ export default function Putting() {
 		setRoundSeed(seed)
 		setFinished(false)
 		setDoneOpen(false)
-		setSubmitted('idle')
+		setPostError('')
 		setHoleIdx(Math.max(0, start.findIndex((n) => n == null)))
 		setUp()
 	}
@@ -313,6 +312,8 @@ export default function Putting() {
 		const saved = progress()[d]
 		setRanked(d === today() && !results()[d])
 		resume = saved ?? null
+		start = saved?.start
+		if (ranked() && !start) startFor(d).then((t) => day() === d && (start ??= t))
 		startRound(courseOfDay(d), daySeed(d), d, saved?.card)
 	}
 
@@ -320,14 +321,16 @@ export default function Putting() {
 	function keep(shot?: Shot) {
 		const d = day()
 		if (d == null || mode() !== 'round' || finished()) return
-		saveProgress(d, { card: card(), hole: holeIdx(), putts: putts(), spot: lastSpot, hits, shot })
+		// No start token yet (offline when the round began): ask again.
+		if (ranked() && !start) startFor(d).then((t) => day() === d && (start ??= t))
+		saveProgress(d, { card: card(), hole: holeIdx(), putts: putts(), spot: lastSpot, hits, shot, start })
 	}
 	function finishDay(d: number) {
 		saveProgress(d, null)
 		const all = json.get<Record<number, DayResult>>('daily-results', {})
 		// Ranked only if it's the day's first finished round, started and finished on the day.
 		setRanked(!all[d] && ranked() && d === today())
-		if (!all[d]) all[d] = { card: card() as number[], ranked: ranked() }
+		if (!all[d]) all[d] = { card: card() as number[], ranked: ranked(), start: ranked() ? start : undefined }
 		setResults(all)
 		json.set('daily-results', all)
 	}
@@ -346,11 +349,11 @@ export default function Putting() {
 		if (mode() !== 'round') return
 		setCard((c) => c.map((v, i) => (i === holeIdx() ? n : v)))
 		if (holeIdx() === HOLES - 1) {
+			// Saved before the dialog opens: opening it posts the round.
+			const d = day()
+			if (d != null) finishDay(d)
 			setFinished(true)
 			setDoneOpen(true)
-			const d = day()
-			if (d == null) loadBoard()
-			else finishDay(d)
 		} else keep()
 	}
 
@@ -403,10 +406,10 @@ export default function Putting() {
 				setToPin(Math.hypot(x - px, y - py))
 				setBallAt([x, y])
 				keep()
-				if (putts() >= MAX_PUTTS) {
+				if (putts() >= MAX_STROKES) {
 					scene!.lock()
-					flash({ text: `Picked up: ${MAX_PUTTS}`, tone: 'bad', next: true })
-					record(MAX_PUTTS)
+					flash({ text: `Picked up: ${MAX_STROKES}`, tone: 'bad', next: true })
+					record(MAX_STROKES)
 				}
 			},
 		})
@@ -469,76 +472,121 @@ export default function Putting() {
 		}
 	}
 
-	// --- leaderboard ---------------------------------------------------------
+	// --- daily board --------------------------------------------------------
+	const startFor = (d: number) =>
+		fetch('/api/daily/start', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ day: d }) })
+			.then((r) => (r.ok ? r.json() : {}))
+			.then((b: { start?: string }) => b.start)
+			.catch(() => undefined)
+
+	/** Post ranked rounds not yet on the board: when a round ends, and once the player has a name. One run at a time. */
+	let posting: Promise<void> | undefined
+	let again = false
+	function postPending() {
+		// A call during a run (a new player, say) runs it once more after.
+		if (posting) {
+			again = true
+			return posting
+		}
+		posting = (async () => {
+			do {
+				again = false
+				await postAll()
+			} while (again)
+		})().finally(() => (posting = undefined))
+		return posting
+	}
+	async function postAll() {
+		const p = player()
+		if (!p) return
+		for (const [key, r] of Object.entries(results())) {
+			const d = Number(key)
+			// A day over everywhere: the board won't take it.
+			if (!r.ranked || r.posted || !todaySomewhere(SCHEDULE, d)) continue
+			setPostError('')
+			try {
+				const res = await fetch('/api/daily', {
+					method: 'POST',
+					headers: { authorization: `Bearer ${p.token}`, 'content-type': 'application/json' },
+					body: JSON.stringify({ day: d, holes: r.card, start: r.start, version: RULES_VERSION }),
+				})
+				if (res.status === 401) return lostToken(p.token)
+				// On the board, or refused for good (a round from another device got there first, the day is over): stop trying.
+				// Not on 429: too many tries just means later.
+				if (res.ok || (res.status < 500 && res.status !== 429)) markPosted(d)
+				if (!res.ok) throw new Error(((await res.json().catch(() => null)) as { error?: string } | null)?.error)
+			} catch (error) {
+				if (d === day()) setPostError(error instanceof TypeError ? "Couldn't reach the server. It tries again next time you open the game." : (error as Error).message || "Couldn't save the round. Try again later.")
+			}
+		}
+	}
+	function markPosted(d: number) {
+		const all = json.get<Record<number, DayResult>>('daily-results', {})
+		if (all[d]) all[d].posted = true
+		setResults(all)
+		json.set('daily-results', all)
+	}
+
 	let boardLoad: AbortController | undefined
-	async function loadBoard() {
-		const id = course().id
+	async function loadDayBoard(d: number) {
 		boardLoad?.abort()
 		boardLoad = new AbortController()
 		setBoard(null)
 		setBoardError(false)
+		// A ranked round asks for its place; an unranked one, where it would have placed.
+		const q = ranked() ? '' : `&strokes=${total()}`
+		const token = ranked() ? player()?.token : undefined
 		try {
-			const r = await fetch(`/api/putting-scores?course=${id}`, { signal: boardLoad.signal })
+			const r = await fetch(`/api/daily?day=${d}${q}`, { signal: boardLoad.signal, headers: token ? { authorization: `Bearer ${token}` } : {} })
 			if (!r.ok) throw new Error()
-			const { scores } = (await r.json()) as { scores: Score[] }
-			if (id === course().id) setBoard(scores)
+			if (d === day()) setBoard((await r.json()) as DayBoard)
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return
-			if (id !== course().id) return
-			setBoard([])
-			setBoardError(true)
+			if (d === day()) setBoardError(true)
 		}
 	}
-	// The menu shows a course board only outside a daily round.
-	createEffect(on(menu, (open) => open && day() == null && loadBoard()))
+	// Post what's waiting when the game opens, a daily round ends, or the player picks a name; then show the day's board.
+	async function sync() {
+		await postPending()
+		const d = day()
+		if (doneOpen() && d != null && finished()) loadDayBoard(d)
+	}
+	createEffect(on(player, sync))
+	createEffect(on(doneOpen, (open) => open && sync()))
 	createEffect(on([menu, pick], ([m, p]) => (m || p) && refresh()))
 	// A start screen left open past midnight moves on to the new day.
 	const dayTimer = setInterval(() => setNow(today()), 60_000)
 	onCleanup(() => clearInterval(dayTimer))
 
-	async function submit(e: SubmitEvent) {
-		e.preventDefault()
-		const n = name().trim()
-		if (!n) return
-		store.set('putting-name', n)
-		setSubmitted('sending')
-		const id = course().id
-		try {
-			const r = await fetch('/api/putting-scores', {
-				method: 'POST',
-				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify({ course: id, name: n, holes: card(), visitor: visitorId(), version: RULES_VERSION }),
-			})
-			if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: string } | null)?.error)
-			const { scores } = (await r.json()) as { scores: Score[] }
-			// A new round started while this was in flight: leave it alone.
-			if (id !== course().id) return
-			setBoard(scores)
-			setBoardError(false)
-			setSubmitted('done')
-		} catch (error) {
-			// The API's own words where it gave some, such as a rules change needing a reload.
-			setSaveError((error as Error).message)
-			setSubmitted('error')
-		}
-	}
-
 	const Board = () => (
-		<Show when={!boardError()} fallback={<p class="pg-error">Couldn't load the scores. Try again later.</p>}>
-			<Show when={board()} fallback={<p class="pg-muted">Loading scores…</p>}>
-				<Show when={board()!.length} fallback={<p class="pg-muted">No rounds yet. Be the first.</p>}>
-					<ol class="pg-board">
-						<For each={board()}>
-							{(s) => (
-								<li>
-									<span class="pg-board-name">{s.name}</span>
-									<span class="pg-muted">{s.country ?? ''}</span>
-									<strong>{s.putts}</strong>
-								</li>
-							)}
-						</For>
-					</ol>
-				</Show>
+		<Show when={!boardError()} fallback={<p class="pg-error">Couldn't load the board. Try again later.</p>}>
+			<Show when={board()} fallback={<p class="pg-muted">Loading the board…</p>}>
+				{(b) => (
+					<>
+						<p>
+							<Show when={b().me} fallback={b().would ? `Your ${total()} would place ${b().would} of ${b().field + 1}.` : `${b().field} ${b().field === 1 ? 'round' : 'rounds'} so far.`}>
+								{(me) => (
+									<>
+										You're <strong>{ordinal(me().place)}</strong> of {b().field}.
+									</>
+								)}
+							</Show>
+						</p>
+						<Show when={b().scores.length} fallback={<p class="pg-muted">No rounds yet. Be the first.</p>}>
+							<ol class="pg-board">
+								<For each={b().scores}>
+									{(s) => (
+										<li classList={{ 'is-me': s.name === player()?.name }}>
+											<span class="pg-board-name">{s.name}</span>
+											<span class="pg-muted">{s.country ?? ''}</span>
+											<strong>{s.strokes}</strong>
+										</li>
+									)}
+								</For>
+							</ol>
+						</Show>
+					</>
+				)}
 			</Show>
 		</Show>
 	)
@@ -622,7 +670,7 @@ export default function Putting() {
 
 			<div class="pg-hud pg-hud-top">
 				<div class="pg-panel pg-info">
-					<button class="pg-info-open" type="button" onClick={() => setMenu(true)} aria-label="Scorecard, courses and leaderboard">
+					<button class="pg-info-open" type="button" onClick={() => setMenu(true)} aria-label="Scorecard and courses">
 						<span class="pg-course">
 							<Show when={day()} fallback={<>{course().name} <span class="pg-muted">· {tagline(course())}</span></>}>
 								{(d) => <>Short Game #{d()} <span class="pg-muted">· {course().name}</span></>}
@@ -753,7 +801,7 @@ export default function Putting() {
 						<i class="ph ph-question" aria-hidden="true" />
 						<span>Help</span>
 					</button>
-					<button class="zui-button zui-button-variant-ghost" type="button" onClick={() => setMenu(true)} title="Scorecard, courses and leaderboard">
+					<button class="zui-button zui-button-variant-ghost" type="button" onClick={() => setMenu(true)} title="Scorecard and courses">
 						<i class="ph ph-clipboard-text" aria-hidden="true" />
 						<span>Scorecard</span>
 					</button>
@@ -923,10 +971,6 @@ export default function Putting() {
 						</For>
 					</div>
 
-					<Show when={day() == null}>
-						<h2>Leaderboard · {course().name}</h2>
-						<Board />
-					</Show>
 					<h2>Player</h2>
 					<PlayerPanel visitor={visitorId()} />
 
@@ -957,27 +1001,14 @@ export default function Putting() {
 					<Card />
 					<Show when={day() != null}>
 						<p>{ranked() ? "That's your round for today." : 'Unranked: only the first round finished on the day counts.'}</p>
-						<PlayerPanel visitor={visitorId()} />
-					</Show>
-					<Show when={day() == null}>
-						<Show
-							when={submitted() !== 'done'}
-							fallback={<p>Saved. Here's how it stacks up:</p>}
-						>
-							<form class="pg-submit" onSubmit={submit}>
-								<label for="pg-name">Name for the leaderboard</label>
-								<div class="pg-submit-row">
-									<input id="pg-name" class="zui-input" maxLength={20} required value={name()} onInput={(e) => setName(e.currentTarget.value)} autocomplete="nickname" />
-									<button class="zui-button zui-button-color-accent" type="submit" disabled={submitted() === 'sending'}>
-										Submit
-									</button>
-								</div>
-								<Show when={submitted() === 'error'}>
-									<p class="pg-error">{saveError() || "Couldn't save the score. Try again."}</p>
-								</Show>
-							</form>
+						<Show when={ranked() && !player()}>
+							<p>Pick a name to put it on today's board.</p>
 						</Show>
-						<h2>Leaderboard</h2>
+						<PlayerPanel visitor={visitorId()} />
+						<Show when={postError()}>
+							<p class="pg-error">{postError()}</p>
+						</Show>
+						<h2>Short Game #{day()} board</h2>
 						<Board />
 					</Show>
 				</DialogBody>

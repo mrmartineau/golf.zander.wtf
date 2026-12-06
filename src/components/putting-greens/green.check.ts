@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, daySeed, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
@@ -178,6 +178,12 @@ for (const h of courses[1].holes) {
 	// A cycle starts a day early here: its first day has begun somewhere on Earth.
 	assert.deepEqual([[2026, 11, 30], [2026, 11, 31], [2027, 0, 1], [2027, 0, 2]].map(([y, m, d]) => startedCycles(toy, new Date(y, m, d, 12))), [0, 1, 1, 2])
 	assert.notEqual(daySeed(1), daySeed(2))
+	// Day 1 is 2027-01-01: today first at UTC+14 (10:00 UTC the day before), last at UTC−12 (until 12:00 UTC the day after).
+	const at = (iso: string) => Date.parse(iso)
+	assert.deepEqual(
+		['2026-12-31T09:59Z', '2026-12-31T10:00Z', '2027-01-02T11:59Z', '2027-01-02T12:00Z'].map((t) => todaySomewhere(toy, 1, at(t))),
+		[false, true, true, false],
+	)
 }
 // The schedule: courses from the index, none twice in a cycle or two days running.
 {

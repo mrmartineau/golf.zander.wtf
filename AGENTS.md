@@ -3,8 +3,8 @@
 Guidance for AI agents working in this repo. See `README.md` for what this is,
 the structure and the commands.
 
-- Built with Astro (static, plus one server route: `src/pages/api/putting-scores.ts`)
-  on Cloudflare Workers. UI is Solid; tsconfig defaults JSX to `solid-js`.
+- Built with Astro (static, plus the server routes in `src/pages/api/`) on
+  Cloudflare Workers. UI is Solid; tsconfig defaults JSX to `solid-js`.
 - **UI library is ZUI** (`@mrmartineau/zui`). CSS comes from
   `@mrmartineau/zui/css` (imported once in `Layout.astro`), Solid components
   from `@mrmartineau/zui/solid`.

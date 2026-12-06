@@ -112,7 +112,6 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       player. `GET /api/players?name=` says if a name is free
 - [x] Auth by `Authorization: Bearer <token>`: `playerFrom` in
       `src/lib/players.ts`; `GET /api/players/me` uses it now
-- [ ] Auth on the daily score post (step 4)
 - [x] Name picker on first finish; check availability as they type. Also
       under Player in the menu, for anyone who skips it
 - [x] Transfer link and QR code; `/claim` page signs the device in. It asks
@@ -122,20 +121,28 @@ score itself. Needs every random draw seeded and the physics on a fixed timestep
       a name links the device's visitor id
 
 ### 4. Daily leaderboard
-- [ ] Migration: `daily_rounds (player_id, day, course, holes, strokes,
-      version, created_at, PRIMARY KEY (player_id, day))`; the key means the
-      first round wins
-- [ ] `POST /api/daily/start` issues a signed start token for today's day
-      (only if that day is "today" somewhere); calendar replays skip it
-- [ ] `POST /api/daily` needs the start token, rejects a second round,
-      `GET /api/daily?day=` board
-- [ ] A 401 clears the stored player: its token was renewed on another device
-- [ ] Board after the round, with your position and the field size
-- [ ] Past day's score shown beside that day's board, not saved
-- [ ] Stop v2 using the old per-course boards: no free-play posts, no
+- [x] Migration: `daily_rounds (player_id, day, course, holes, strokes,
+      version, created_at, PRIMARY KEY (player_id, day, version))`; the key
+      means the first round wins, per rules version (`0004_daily_rounds.sql`)
+- [x] Auth on the daily score post
+- [x] A 401 clears the stored player: its token was renewed on another device
+      (`lostToken` in `PlayerPanel.tsx`, which first tries a waiting token)
+- [x] `POST /api/daily/start` issues a signed start token for today's day
+      (only if that day is "today" somewhere); calendar replays skip it.
+      Signed with the `DAILY_SECRET` Worker secret (`src/lib/daily.ts`)
+- [x] `POST /api/daily` needs the start token, rejects a second round,
+      `GET /api/daily?day=` board. A round posted less than 2 minutes
+      after its start token is refused (`MIN_ROUND`)
+- [x] Board after the round, with your position and the field size. A
+      ranked round posts as soon as the player has a name, even later from
+      the menu
+- [x] Past day's score shown beside that day's board, not saved
+      (`GET /api/daily?day=&strokes=` says where it would place)
+- [x] Stop v2 using the old per-course boards: no free-play posts, no
       leaderboard in free play. Keep `/api/putting-scores` and the
       `putting_scores` table: `/v1` still uses them (see `v2.md`), and the
       visitor-id claim reads the table
+- [x] `RULES_VERSION` is 3
 
 ### 5. Share
 - [ ] Share card text and emoji grid
