@@ -42,10 +42,10 @@ export interface Grid {
 	h: number
 	z: number[]
 }
-/** A course in courses.json, the index. Its holes load from greens/<id>.json. */
 /** Where a course's slopes come from. Each needs its credit in `SLOPES` (Putting.tsx). */
 export const LIDAR_SOURCES = ['usgs-3dep', 'ea'] as const
 export type LidarSource = (typeof LIDAR_SOURCES)[number]
+/** A course in courses.json, the index. Its holes load from greens/<id>.json. */
 export interface CourseInfo {
 	id: string
 	name: string
