@@ -16,6 +16,8 @@ export interface HoleData {
 	bunkers: Poly[]
 	fairway: Poly[]
 	water: Poly[]
+	/** Land inside water: the holes in OSM's lakes, like the island green at TPC Sawgrass 17. */
+	islands: Poly[]
 	woods: Poly[]
 	greens: Poly[]
 	trees: Pt[]
@@ -31,6 +33,47 @@ export function addLidar(holes: HoleData[], lidar: Record<string, LidarHole> | u
 	for (const h of holes) {
 		const l = lidar?.[h.n]
 		if (l?.coverage === 'full') h.lidar = { fine: l.fine, coarse: l.coarse }
+	}
+}
+/**
+ * A closed curve through a polygon's points (centripetal Catmull–Rom). OSM
+ * maps a bunker with a dozen points, and straight lines between them show.
+ * The curve keeps every mapped point and bends along each edge, with no
+ * cusp or loop inside an edge. A point every 1.5 m, at most 6 an edge.
+ */
+export function smoothPoly(poly: Poly): Poly {
+	const p = poly.filter(([x, y], i) => {
+		const [px, py] = poly[(i + poly.length - 1) % poly.length]
+		return Math.hypot(x - px, y - py) > 1e-3
+	})
+	if (p.length < 3) return poly
+	const out: Poly = []
+	const n = p.length
+	for (let i = 0; i < n; i++) {
+		const [p0, p1, p2, p3] = [p[(i + n - 1) % n], p[i], p[(i + 1) % n], p[(i + 2) % n]]
+		const t1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) ** 0.5
+		const t2 = t1 + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) ** 0.5
+		const t3 = t2 + Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) ** 0.5
+		const lerp = (a: Pt, b: Pt, ta: number, tb: number, t: number): Pt => {
+			const k = (t - ta) / (tb - ta)
+			return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+		}
+		const steps = Math.min(6, Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / 1.5)))
+		for (let s = 0; s < steps; s++) {
+			const t = t1 + ((t2 - t1) * s) / steps
+			const a1 = lerp(p0, p1, 0, t1, t)
+			const a2 = lerp(p1, p2, t1, t2, t)
+			const a3 = lerp(p2, p3, t2, t3, t)
+			out.push(lerp(lerp(a1, a2, 0, t2, t), lerp(a2, a3, t1, t3, t), t1, t2, t))
+		}
+	}
+	return out
+}
+/** Smooth every shape of every hole once, before play, so the physics and the paint use the same shapes. */
+export function smoothHoles(holes: HoleData[]) {
+	for (const h of holes) {
+		h.outline = smoothPoly(h.outline)
+		for (const k of ['bunkers', 'fairway', 'water', 'islands', 'woods', 'greens'] as const) h[k] = h[k].map((p) => smoothPoly(p))
 	}
 }
 /** Heights in cm on a regular grid in local metres, row by row from (x0, y0). */
@@ -127,6 +170,35 @@ export function signedDist(p: Pt, poly: Poly) {
 	}
 	return inside(p, poly) ? -d : d
 }
+/**
+ * signedDist for one polygon, asked many times: exact within `band` metres of
+ * the edge, ±band past that. Edges are filed in 2 m rows, so a query reads
+ * one row, not every edge: a smoothed lake has hundreds of points.
+ */
+export function bandDist(poly: Poly, band: number) {
+	const ROW = 2
+	const rows = new Map<number, number[]>()
+	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+		const lo = Math.min(poly[i][1], poly[j][1]) - band
+		const hi = Math.max(poly[i][1], poly[j][1]) + band
+		for (let r = Math.floor(lo / ROW); r <= Math.floor(hi / ROW); r++) {
+			const row = rows.get(r)
+			if (row) row.push(i)
+			else rows.set(r, [i])
+		}
+	}
+	return (x: number, y: number) => {
+		let d = band
+		let c = false
+		for (const i of rows.get(Math.floor(y / ROW)) ?? []) {
+			const [xi, yi] = poly[i]
+			const [xj, yj] = poly[(i || poly.length) - 1]
+			if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c
+			d = Math.min(d, segDist(x, y, xj, yj, xi, yi))
+		}
+		return c ? -d : d
+	}
+}
 export function bounds(poly: Poly) {
 	let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
 	for (const [x, y] of poly) {
@@ -188,8 +260,9 @@ function pitchSpot(outline: Poly, from: Pt, rand: () => number, s: Surface): Pt 
 
 /**
  * Pin: a random spot at least 3 m inside the edge (less on tiny greens), and,
- * given the surface, no steeper than PIN_SLOPE, or on the green's flattest
- * tenth where it has no such spot.
+ * given the surface, the first of these with at least 4 spots: no steeper
+ * than PIN_SLOPE; the green's flattest tenth, no steeper than 2 × PIN_SLOPE;
+ * the green's flattest tenth.
  * Ball: given the surface and where the hole is played `from`, off the green
  * for a pitch (see pitchSpot). Otherwise on the green, as far from the pin as
  * the green allows, picked at random among spots within a metre of that
@@ -210,8 +283,12 @@ export function placeHole(outline: Poly, rand: () => number, surface?: Surface, 
 	if (surface) {
 		const sloped = pins.map((c) => ({ c, s: Math.hypot(...slope(surface, c.p[0], c.p[1])) }))
 		const flat = sloped.filter((x) => x.s <= PIN_SLOPE)
-		// A steep green (Cypress Point 9): its flattest tenth.
-		pins = (flat.length >= 4 ? flat : sloped.sort((a, b) => a.s - b.s).slice(0, Math.max(4, sloped.length / 10))).map((x) => x.c)
+		// A steep green (Cypress Point 9): its flattest tenth, less any spot over
+		// twice the limit when 4 or more are under it. A tenth of a steep green
+		// can reach 11% (Royal Lytham 7).
+		const tenth = sloped.sort((a, b) => a.s - b.s).slice(0, Math.max(4, sloped.length / 10))
+		const gentle = tenth.filter((x) => x.s <= 2 * PIN_SLOPE)
+		pins = (flat.length >= 4 ? flat : gentle.length >= 4 ? gentle : tenth).map((x) => x.c)
 	}
 	const pin = pins[Math.floor(rand() * pins.length)].p
 	const off = surface && from && pitchSpot(outline, from, rand, surface)
@@ -232,7 +309,8 @@ export function placeHole(outline: Poly, rand: () => number, surface?: Surface, 
 // --- surface -----------------------------------------------------------------
 export type Lie = 'green' | 'fringe' | 'fairway' | 'rough' | 'bunker' | 'water'
 export interface Surface {
-	height(x: number, y: number): number
+	/** dry: the ground before water beds are dug, for the top of a stream's water. */
+	height(x: number, y: number, dry?: boolean): number
 	lie(x: number, y: number): Lie
 	/** Distance past the green's edge (negative on the green). */
 	edge(x: number, y: number): number
@@ -291,14 +369,22 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 	const edge = (x: number, y: number) => signedDist([x, y], hole.outline)
 	const boxed = (polys: Poly[]) => polys.map((p) => ({ p, b: bounds(p) }))
 	const bunkers = boxed(hole.bunkers)
-	const water = boxed(hole.water)
+	const near = <T extends { b: ReturnType<typeof bounds> }>(polys: T[], x: number, y: number) =>
+		polys.filter(({ b }) => x > b.x0 - 2 && x < b.x1 + 2 && y > b.y0 - 2 && y < b.y1 + 2)
+	// Water's dig only needs the distance within a metre of the edge. An island
+	// cuts a hole in it: the distance to water less island is the larger one.
+	const islands = hole.islands.map((p) => ({ b: bounds(p), d: bandDist(p, 1) }))
+	const water = hole.water.map((p) => {
+		const d = bandDist(p, 1)
+		return { b: bounds(p), d: (x: number, y: number) => Math.max(d(x, y), ...near(islands, x, y).map((i) => -i.d(x, y))) }
+	})
 	const fairway = boxed(hole.fairway)
-	const near = (polys: { p: Poly; b: ReturnType<typeof bounds> }[], x: number, y: number) =>
-		polys.filter(({ b }) => x > b.x0 - 2 && x < b.x1 + 2 && y > b.y0 - 2 && y < b.y1 + 2).map(({ p }) => p)
+	/** How deep the water beds are dug here. The deepest, not the sum, where two overlap. */
+	const dug = (x: number, y: number) => Math.max(0, ...near(water, x, y).map((w) => 0.6 * smooth(0.5, -1, w.d(x, y))))
 
 	const lidar = flat ? undefined : hole.lidar
 	/** Surveyed ground: the 1 m grid near the green, the 4 m grid past it. */
-	function surveyed(x: number, y: number) {
+	function surveyed(x: number, y: number, dry = false) {
 		const { fine, coarse } = lidar!
 		// How far inside the fine grid's box, in metres; blend over its outer 3 m.
 		const inBox = Math.min(x - fine.x0, fine.x0 + (fine.w - 1) * fine.step - x, y - fine.y0, fine.y0 + (fine.h - 1) * fine.step - y)
@@ -308,12 +394,12 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 		// Down to the far ground's level at the map's edge, so it meets the far ring.
 		// ponytail: a steep bank where the real ground is far above or below -0.35.
 		h = -0.35 + (h + 0.35) * smooth(WORLD / 2, WORLD / 2 - 14, Math.max(Math.abs(x), Math.abs(y)))
-		for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
+		if (!dry) h -= dug(x, y)
 		return h
 	}
 
-	function height(x: number, y: number) {
-		if (lidar) return surveyed(x, y)
+	function height(x: number, y: number, dry = false) {
+		if (lidar) return surveyed(x, y, dry)
 		const e = edge(x, y)
 		let h = tx * x + ty * y
 		for (const b of bumps) h += b.a * Math.exp(-((x - b.x) ** 2 + (y - b.y) ** 2) / (2 * b.s2))
@@ -331,12 +417,12 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 			// Flat again at the map's edge, so it meets the far ground.
 			h += (hh / 3) * hillAmp * smooth(10, 30, e) * smooth(WORLD / 2 - 4, WORLD / 2 - 18, Math.max(Math.abs(x), Math.abs(y)))
 		}
-		for (const b of near(bunkers, x, y)) {
+		for (const { p: b } of near(bunkers, x, y)) {
 			const d = signedDist([x, y], b)
 			h += 0.1 * smooth(1.5, 0.2, d) * smooth(-0.6, 0.2, d) // lip
 			h -= 0.55 * smooth(0.2, -1.4, d)
 		}
-		for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
+		if (!dry) h -= dug(x, y)
 		return h
 	}
 
@@ -344,10 +430,10 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 		const p: Pt = [x, y]
 		const e = edge(x, y)
 		if (e <= 0) return 'green'
-		for (const w of near(water, x, y)) if (inside(p, w)) return 'water'
-		for (const b of near(bunkers, x, y)) if (inside(p, b)) return 'bunker'
+		for (const w of near(water, x, y)) if (w.d(x, y) < 0) return 'water'
+		for (const { p: b } of near(bunkers, x, y)) if (inside(p, b)) return 'bunker'
 		if (e < 1.5) return 'fringe'
-		for (const f of near(fairway, x, y)) if (inside(p, f)) return 'fairway'
+		for (const { p: f } of near(fairway, x, y)) if (inside(p, f)) return 'fairway'
 		return 'rough'
 	}
 

@@ -18,7 +18,7 @@ Formerly Putting Greens on lab.zander.wtf.
   country, OSM element, stimp, LiDAR source and tags. Add a course there.
   When the OSM area holds more than 1 course, `holes: { tag, match }` keeps
   only the hole lines whose tag matches the regex.
-- Green shapes, bunkers, fairways, water and trees come from OpenStreetMap:
+- Green shapes, bunkers, fairways, water, streams and trees come from OpenStreetMap:
   `node scripts/putting-greens/fetch-greens.mjs` writes `greens/<course>.json`
   for every course, and the game's index, `courses.json`. `COURSES=id,id`
   fetches only those courses, and keeps the others as they are.

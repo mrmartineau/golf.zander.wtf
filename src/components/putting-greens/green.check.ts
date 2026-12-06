@@ -2,17 +2,57 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, smoothHoles, bandDist, smoothPoly, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
-const courses: CourseData[] = index.courses.map((c) => ({ ...c, holes: read(`./greens/${c.id}.json`).holes }))
+// Smoothed as the game smooths them in loadCourse, so the checks play the same shapes.
+const courses: CourseData[] = index.courses.map((c) => {
+	const holes = read(`./greens/${c.id}.json`).holes
+	smoothHoles(holes)
+	return { ...c, holes }
+})
+// Smoothing keeps every mapped point, adds points between them, and bends the edges.
+{
+	const sq: [number, number][] = [[0, 0], [20, 0], [20, 20], [0, 20]]
+	const s = smoothPoly(sq)
+	assert.equal(s.length, 4 * 6, 'at most 6 points an edge')
+	for (const p of sq) assert.ok(s.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9), 'mapped point kept')
+	assert.ok(signedDist([10, 0], s) < -0.5, 'edge bends')
+	assert.ok(Math.max(...s.map((p) => signedDist(p, sq))) < 3, 'stays near the mapped shape')
+	assert.deepEqual(smoothPoly([[0, 0], [1, 0]]), [[0, 0], [1, 0]], 'too few points: unchanged')
+}
+// An island in a lake is land; the lake round it is water and dug out.
+{
+	const sq = (r: number): [number, number][] => [[-r, -r], [r, -r], [r, r], [-r, r]]
+	const h = { n: 1, par: 3, area: 100, outline: sq(5), approach: [0, -30] as [number, number], bunkers: [], fairway: [], water: [sq(40)], islands: [sq(15)], woods: [], greens: [], trees: [] }
+	const s = makeSurface('test', h, 12, true)
+	assert.equal(s.lie(0, 0), 'green', 'green on the island')
+	assert.equal(s.lie(10, 0), 'rough', 'island ground is land')
+	assert.equal(s.lie(25, 0), 'water', 'lake round the island')
+	assert.ok(s.height(25, 0) < s.height(10, 0) - 0.5, 'lake dug, island not')
+}
+// bandDist matches signedDist, clamped to its band, on every water shape.
+for (const c of courses)
+	for (const h of c.holes)
+		for (const w of h.water) {
+			const d = bandDist(w, 1)
+			const r = rng(h.n)
+			// Half anywhere, half within 2 m of the edge, where it must be exact.
+			for (let i = 0; i < 50; i++) {
+				const [vx, vy] = w[i % w.length]
+				const x = i % 2 ? r() * 160 - 80 : vx + (r() - 0.5) * 4
+				const y = i % 2 ? r() * 160 - 80 : vy + (r() - 0.5) * 4
+				const want = Math.max(-1, Math.min(1, signedDist([x, y], w)))
+				assert.ok(Math.abs(d(x, y) - want) < 1e-9, `${c.id} ${h.n} bandDist`)
+			}
+		}
 // Random numbers for checks that don't care which.
 const R = rng(1)
 // Holes whose LiDAR has known gaps, by course: they play on generated contours.
 const GAPS: Record<string, number[]> = {}
 // Greens with too few spots of 3% or less: pins go on their flattest tenth.
-const STEEP: Record<string, number[]> = { 'pebble-beach': [9, 11], 'cypress-point': [4, 9, 18], merion: [5], 'sand-hills': [14] }
+const STEEP: Record<string, number[]> = { 'pebble-beach': [9, 11], 'cypress-point': [4, 9, 18], merion: [5], 'sand-hills': [1, 14], lytham: [7] }
 
 // Every course: 18 holes, an index entry that matches its greens, tags the index knows, a credited LiDAR source, full LiDAR or a known gap.
 for (const c of courses) {

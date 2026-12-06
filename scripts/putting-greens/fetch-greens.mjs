@@ -62,6 +62,9 @@ way(area.c)[golf=green]->.g;
   way(around.g:${AROUND + 15})[landuse=forest];
   way(around.g:${AROUND + 15})[golf=water_hazard];
   way(around.g:${AROUND + 15})[golf=lateral_water_hazard];
+  relation(around.g:${AROUND + 15})[natural=water];
+  relation(around.g:${AROUND + 15})[golf~"^(lateral_)?water_hazard$"];
+  way(around.g:${AROUND + 15})[waterway~"^(stream|river|brook|ditch|drain|canal)$"];
 );
 out geom;`
 	const data = await overpass(q)
@@ -115,9 +118,106 @@ const ring = (geom, proj, tol = 0.3) => {
 	const s = simplify([...p, p[0]], tol).slice(0, -1)
 	return s.length >= 3 ? s : p
 }
-// Polygons of a way or (outer members of) a relation, as lat/lon rings.
-const rings = (e) =>
-	e.type === 'way' ? [e.geometry] : (e.members ?? []).filter((m) => m.role !== 'inner' && m.geometry).map((m) => m.geometry)
+// A stream line as a strip of water: each point pushed half the width to either side.
+// ponytail: square ends and no mitre limit; a sharp bend pinches. Fine for creeks.
+const strip = (pts, width) => {
+	const side = pts.map((p, i) => {
+		const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)]
+		const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+		return [((a[1] - b[1]) / len) * width / 2, ((b[0] - a[0]) / len) * width / 2]
+	})
+	const r = (v) => +v.toFixed(2)
+	return [...pts.map((p, i) => [r(p[0] + side[i][0]), r(p[1] + side[i][1])]), ...pts.map((p, i) => [r(p[0] - side[i][0]), r(p[1] - side[i][1])]).reverse()]
+}
+// A polygon cut to the square of half-width `half` round the green
+// (Sutherland–Hodgman): Lake Michigan is one ring, hundreds of km long.
+const clip = (poly, half = 100) => {
+	let out = poly
+	for (const [axis, sign] of [[0, 1], [0, -1], [1, 1], [1, -1]]) {
+		const keep = (p) => sign * p[axis] <= half
+		const cut = (a, b) => {
+			const t = (sign * half - a[axis]) / (b[axis] - a[axis])
+			return [+(a[0] + (b[0] - a[0]) * t).toFixed(2), +(a[1] + (b[1] - a[1]) * t).toFixed(2)]
+		}
+		const src = out
+		out = []
+		src.forEach((b, i) => {
+			const a = src[(i + src.length - 1) % src.length]
+			if (keep(b)) {
+				if (!keep(a)) out.push(cut(a, b))
+				out.push(b)
+			} else if (keep(a)) out.push(cut(a, b))
+		})
+	}
+	return tidy(out)
+}
+// Clipping a shape that bends in and out of the square joins its pieces along
+// the edge, leaving repeated points and spikes that run out and back on one
+// line. Drop each point that repeats its neighbour or sits on a straight line
+// between its neighbours, until none do.
+const tidy = (p) => {
+	for (let i = 0; p.length > 3 && i < p.length; ) {
+		const [a, b, c] = [p[(i + p.length - 1) % p.length], p[i], p[(i + 1) % p.length]]
+		const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+		if (Math.abs(cross) < 1e-6) {
+			p = p.filter((_, k) => k !== i)
+			i = Math.max(0, i - 1)
+		} else i++
+	}
+	return p
+}
+// Points at most `step` metres apart, so a split lands near where the line
+// crosses an edge, and a segment that only passes through the square has
+// points in it.
+const densify = (pts, step = 2) =>
+	pts.flatMap((p, i) => {
+		if (!i) return [p]
+		const a = pts[i - 1]
+		const n = Math.ceil(Math.hypot(p[0] - a[0], p[1] - a[1]) / step)
+		return Array.from({ length: n }, (_, k) => [a[0] + ((p[0] - a[0]) * (k + 1)) / n, a[1] + ((p[1] - a[1]) * (k + 1)) / n])
+	})
+// The parts of a line where keep(point) holds, each with one point past either
+// end so it joins what is beyond.
+const runs = (pts, keep) => {
+	const out = []
+	let run = null
+	pts.forEach((p, i) => {
+		if (keep(p)) {
+			if (!run) out.push((run = i ? [pts[i - 1]] : []))
+			run.push(p)
+		} else if (run) {
+			run.push(p)
+			run = null
+		}
+	})
+	return out.filter((r) => r.length > 1)
+}
+const STREAM_WIDTH = { river: 8, canal: 6 } // metres, when OSM has no width tag; else 2.5
+// A multipolygon's ways joined end to end into closed rings: OSM often draws
+// one ring as several ways.
+const joinWays = (ways) => {
+	const key = (p) => `${p.lat},${p.lon}`
+	const left = [...ways]
+	const out = []
+	while (left.length) {
+		let ring = left.shift()
+		for (let grew = true; grew && key(ring[0]) !== key(ring.at(-1)); ) {
+			grew = false
+			const i = left.findIndex((w) => key(w[0]) === key(ring.at(-1)) || key(w.at(-1)) === key(ring.at(-1)))
+			if (i < 0) break
+			const [w] = left.splice(i, 1)
+			ring = [...ring, ...(key(w[0]) === key(ring.at(-1)) ? w : [...w].reverse()).slice(1)]
+			grew = true
+		}
+		out.push(ring)
+	}
+	return out
+}
+const members = (e, inner) => joinWays((e.members ?? []).filter((m) => (m.role === 'inner') === inner && m.geometry).map((m) => m.geometry))
+// Polygons of a way or the outer rings of a relation, as lat/lon rings.
+const rings = (e) => (e.type === 'way' ? [e.geometry] : members(e, false))
+// The holes in a relation: an island in a lake.
+const holesIn = (e) => (e.type === 'way' ? [] : members(e, true))
 
 // --- per course ------------------------------------------------------------
 const ATTRIBUTION = '© OpenStreetMap contributors (ODbL)'
@@ -140,13 +240,17 @@ for (const course of LIST.courses) {
 	const greens = elements.filter((e) => tag(e, 'golf', 'green')).flatMap((e) => rings(e).map((g) => ({ e, g, c: centroid(g) })))
 	const only = course.holes && new RegExp(course.holes.match)
 	const holes = elements.filter((e) => tag(e, 'golf', 'hole') && e.geometry && (!only || only.test(e.tags[course.holes.tag] ?? '')))
+	const isWater = (e) => tag(e, 'natural', 'water') || tag(e, 'golf', 'water_hazard') || tag(e, 'golf', 'lateral_water_hazard')
 	const extra = {
 		bunker: elements.filter((e) => tag(e, 'golf', 'bunker')).flatMap(rings),
 		fairway: elements.filter((e) => tag(e, 'golf', 'fairway')).flatMap(rings),
-		water: elements.filter((e) => tag(e, 'natural', 'water') || tag(e, 'golf', 'water_hazard') || tag(e, 'golf', 'lateral_water_hazard')).flatMap(rings),
+		water: elements.filter(isWater).flatMap(rings),
+		islands: elements.filter(isWater).flatMap(holesIn),
 		woods: elements.filter((e) => tag(e, 'natural', 'wood') || tag(e, 'landuse', 'forest') || tag(e, 'natural', 'scrub')).flatMap(rings),
 	}
 	const trees = elements.filter((e) => e.type === 'node' && tag(e, 'natural', 'tree'))
+	// Not culverts: a stream in a pipe under the course.
+	const streams = elements.filter((e) => e.type === 'way' && e.tags?.waterway && (!e.tags.tunnel || e.tags.tunnel === 'no') && e.geometry?.length > 1)
 
 	const byHole = new Map()
 	for (const h of holes) {
@@ -177,6 +281,21 @@ for (const course of LIST.courses) {
 				.filter((p) => !(Math.abs(area(p) - area(outline)) < 1 && Math.hypot(p[0][0] - outline[0][0], p[0][1] - outline[0][1]) < 1))
 		// Where the approach comes from: the hole line's second-last point.
 		const from = proj(h.geometry.at(-2) ?? h.geometry[0])
+		// Water by its distance, not its corners: a lake's shore can be far off
+		// while the green sits on an island in it (TPC Sawgrass 17).
+		const nearArea = (polys) =>
+			polys.map((g) => clip(ring(g, proj, 0.8))).filter((p) => p.length >= 3 && polyDist([0, 0], p) < AROUND + 30)
+		const areas = nearArea(extra.water)
+		// Streams inside the square, less the stretches OSM already maps as water areas.
+		const open = ([x, y]) => Math.abs(x) < 85 && Math.abs(y) < 85 && !areas.some((a) => inside([x, y], a))
+		const water = [
+			...areas,
+			...streams.flatMap((e) =>
+				runs(densify(e.geometry.map(proj)), open).map((line) =>
+					strip(simplify(line, 0.3), parseFloat(e.tags.width) || STREAM_WIDTH[e.tags.waterway] || 2.5),
+				),
+			),
+		]
 		const otherGreens = greens.filter((o) => o !== gr).map((o) => ring(o.g, proj)).filter((p) => p.some(([x, y]) => Math.hypot(x, y) < AROUND + 20))
 		outHoles.push({
 			n,
@@ -190,7 +309,8 @@ for (const course of LIST.courses) {
 			approach: [+(from[0]).toFixed(1), +(from[1]).toFixed(1)],
 			bunkers: near(extra.bunker, 0.4),
 			fairway: near(extra.fairway, 0.8),
-			water: near(extra.water, 0.8),
+			water,
+			islands: nearArea(extra.islands),
 			woods: near(extra.woods, 1),
 			greens: otherGreens,
 			trees: trees.map(proj).filter(([x, y]) => Math.hypot(x, y) < AROUND + 15),
