@@ -37,6 +37,8 @@ import {
 const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse)').matches
 /** Size, in px, of the ring that marks the ball on the screen. */
 const RING = MOBILE ? 56 : 44
+/** How far the camera swings round the green when it flies in or pulls out, in radians. */
+const CINE_SPIN = 1.1
 
 // Grass, sand and water per course. Augusta's sand is famously white.
 const PALETTE = {
@@ -133,6 +135,8 @@ export class GreenScene {
 	private sinking = 0
 	private view: Orbit = { target: new THREE.Vector3(), yaw: 0, pitch: 0.3, dist: 10 }
 	private goal: Orbit | null = null
+	/** A timed camera move: the fly-in at a new hole, or the pull-out when it is holed. */
+	private cine: { from: Orbit; to: Orbit; t: number; dur: number } | null = null
 	private frameScratch = { cam: new THREE.PerspectiveCamera(), top: new THREE.Vector3(), ball: new THREE.Vector3(), v: new THREE.Vector3() }
 	private top = false
 	private showSlope = false
@@ -647,12 +651,41 @@ export class GreenScene {
 	// --- hole state ------------------------------------------------------------
 	/** Put the pin and ball down and frame the putt. `seed` gives each stroke its random numbers. */
 	place(pin: Pt, ball: Pt, seed: number) {
+		// A pull-out still running from the last hole would steer this framing.
+		this.cine = null
 		this.pin = pin
 		this.seed = seed
 		this.strokes = 0
 		this.cup.position.set(pin[0], this.surface.height(pin[0], pin[1]) + 0.002, -pin[1])
 		this.setBall(ball)
 		this.frameAddress(true)
+		// Fly in: from high over the green, swing round to behind the ball.
+		const to = this.view
+		this.flyTo(this.wideView(to.yaw - CINE_SPIN), 0)
+		this.flyTo(to, 2.6)
+	}
+
+	/** The wide view of the green from bearing `yaw`: where the fly-in starts and the pull-out ends. */
+	private wideView(yaw: number): Orbit {
+		return { ...this.topView(), yaw, pitch: 0.7 }
+	}
+
+	/** Move the camera to `to` over `dur` seconds; 0 jumps there. */
+	private flyTo(to: Orbit, dur: number) {
+		this.goal = null
+		if (!dur || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			this.view = to
+			this.cine = null
+		} else this.cine = { from: { ...this.view, target: this.view.target.clone() }, to, t: 0, dur }
+		this.wake()
+	}
+
+	/** A tap, drag or key skips the fly-in or pull-out to its end. */
+	private skipCine() {
+		if (!this.cine) return
+		this.view = this.cine.to
+		this.cine = null
+		this.applyCamera()
 	}
 
 	/** Back to a saved spot mid-hole. `strokes` already struck, so the next one gets the same random numbers. */
@@ -813,7 +846,12 @@ export class GreenScene {
 				} else goal.dist *= 1.08
 			}
 		}
-		if (snap) {
+		if (this.cine) {
+			// Mid fly-in: land on the new framing, the short way round.
+			const to = this.cine.to
+			goal.yaw = to.yaw + Math.atan2(Math.sin(goal.yaw - to.yaw), Math.cos(goal.yaw - to.yaw))
+			this.cine.to = goal
+		} else if (snap) {
 			this.view = goal
 			this.goal = null
 		} else this.goal = goal
@@ -1298,6 +1336,7 @@ export class GreenScene {
 			el.setPointerCapture(e.pointerId)
 			pointers.set(e.pointerId, { x: e.clientX, y: e.clientY })
 			this.goal = null
+			this.skipCine()
 			if (pointers.size === 2) {
 				const [a, b] = [...pointers.values()]
 				mode = 'pinch'
@@ -1372,8 +1411,12 @@ export class GreenScene {
 				e.preventDefault()
 				this.keys.add(e.key)
 				this.goal = null
+				this.skipCine()
 				this.wake()
-			} else if (e.key === 'r' || e.key === 'R') this.frameAddress(false)
+			} else if (e.key === 'r' || e.key === 'R') {
+				this.skipCine()
+				this.frameAddress(false)
+			}
 		}
 		this.handleKeyUp = (e: KeyboardEvent) => {
 			this.keys.delete(e.key)
@@ -1388,6 +1431,7 @@ export class GreenScene {
 			(e) => {
 				e.preventDefault()
 				this.goal = null
+				this.skipCine()
 				this.view.dist = THREE.MathUtils.clamp(this.view.dist * Math.exp(e.deltaY * 0.001), 1.2, 140)
 				this.wake()
 			},
@@ -1431,7 +1475,7 @@ export class GreenScene {
 		const dt = Math.min(0.1, (now - (this.last || now)) / 1000)
 		this.last = now
 		// Idle: 20 fps is plenty for a flag and drifting clouds.
-		const busy = this.active > 0 || this.rolling || this.goal || this.sinking || this.keys.size > 0
+		const busy = this.active > 0 || this.rolling || this.goal || this.cine || this.sinking || this.keys.size > 0
 		this.acc += dt
 		if (!busy && this.acc < 0.05) return
 		const step_dt = busy ? dt : this.acc
@@ -1472,6 +1516,8 @@ export class GreenScene {
 			if (this.sinking >= 1) {
 				this.sinking = 0
 				this.ball.visible = false
+				// Pull out: rise and keep turning the same way the fly-in did.
+				if (!this.top) this.flyTo(this.wideView(this.view.yaw + CINE_SPIN), 2.2)
 				this.events.onRest('holed', this.pin)
 			}
 		}
@@ -1481,7 +1527,21 @@ export class GreenScene {
 		if (this.rolling && !this.top && Math.hypot(this.pin[0] - this.state.x, this.pin[1] - this.state.y) > 0.5) this.frameAddress(false)
 		else if ((this.rolling || this.sinking) && !this.top) this.goal = null
 
-		if (this.goal) {
+		if (this.cine) {
+			const c = this.cine
+			c.t = Math.min(1, c.t + step_dt / c.dur)
+			// Ease in and out.
+			const e = c.t < 0.5 ? 4 * c.t ** 3 : 1 - (-2 * c.t + 2) ** 3 / 2
+			const v = this.view
+			v.target.lerpVectors(c.from.target, c.to.target, e)
+			v.yaw = THREE.MathUtils.lerp(c.from.yaw, c.to.yaw, e)
+			v.pitch = THREE.MathUtils.lerp(c.from.pitch, c.to.pitch, e)
+			v.dist = THREE.MathUtils.lerp(c.from.dist, c.to.dist, e)
+			if (c.t >= 1) {
+				this.view = { ...c.to, target: c.to.target.clone() }
+				this.cine = null
+			}
+		} else if (this.goal) {
 			const k = 1 - Math.exp(-step_dt * 4)
 			const v = this.view
 			const g = this.goal
