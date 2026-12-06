@@ -260,8 +260,9 @@ function pitchSpot(outline: Poly, from: Pt, rand: () => number, s: Surface): Pt 
 
 /**
  * Pin: a random spot at least 3 m inside the edge (less on tiny greens), and,
- * given the surface, no steeper than PIN_SLOPE, or on the green's flattest
- * tenth where it has no such spot.
+ * given the surface, the first of these with at least 4 spots: no steeper
+ * than PIN_SLOPE; the green's flattest tenth, no steeper than 2 × PIN_SLOPE;
+ * the green's flattest tenth.
  * Ball: given the surface and where the hole is played `from`, off the green
  * for a pitch (see pitchSpot). Otherwise on the green, as far from the pin as
  * the green allows, picked at random among spots within a metre of that
