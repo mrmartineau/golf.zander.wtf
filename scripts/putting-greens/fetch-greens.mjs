@@ -2,6 +2,9 @@
 // src/components/putting-greens/greens/<course>.json and the game's course
 // index, src/components/putting-greens/courses.json. Run by hand:
 //   node scripts/putting-greens/fetch-greens.mjs [cacheDir]
+// COURSES=id,id fetches only those courses; the others keep their index entry.
+// A course's `holes: { tag, match }` keeps only the hole lines whose tag matches
+// the regex (missing tag = ''), for an OSM area that holds more than 1 course.
 // Raw Overpass answers are cached in cacheDir (default: a temp dir) so a rerun
 // only reprocesses. Data © OpenStreetMap contributors, ODbL.
 import { mkdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -121,11 +124,22 @@ const ATTRIBUTION = '© OpenStreetMap contributors (ODbL)'
 const GAME = new URL('../../src/components/putting-greens/', import.meta.url)
 mkdirSync(new URL('greens/', GAME), { recursive: true })
 const index = { attribution: ATTRIBUTION, tags: LIST.tags, courses: [] }
+const ONLY = process.env.COURSES?.split(',')
+if (ONLY?.some((id) => !LIST.courses.some((c) => c.id === id))) throw new Error(`COURSES has an id that isn't in courses.json: ${ONLY}`)
+const before = ONLY ? JSON.parse(readFileSync(new URL('courses.json', GAME), 'utf8')).courses : []
 for (const course of LIST.courses) {
+	const { id, name, country, tags, stimp, lidar } = course
+	if (ONLY && !ONLY.includes(id)) {
+		const old = before.find((c) => c.id === id)
+		if (!old) throw new Error(`${id} isn't in the index yet: add it to COURSES`)
+		index.courses.push({ ...old, id, name, country, tags, stimp, lidar })
+		continue
+	}
 	const { elements } = await raw(course)
 	const tag = (e, k, v) => e.tags?.[k] === v
 	const greens = elements.filter((e) => tag(e, 'golf', 'green')).flatMap((e) => rings(e).map((g) => ({ e, g, c: centroid(g) })))
-	const holes = elements.filter((e) => tag(e, 'golf', 'hole') && e.geometry)
+	const only = course.holes && new RegExp(course.holes.match)
+	const holes = elements.filter((e) => tag(e, 'golf', 'hole') && e.geometry && (!only || only.test(e.tags[course.holes.tag] ?? '')))
 	const extra = {
 		bunker: elements.filter((e) => tag(e, 'golf', 'bunker')).flatMap(rings),
 		fairway: elements.filter((e) => tag(e, 'golf', 'fairway')).flatMap(rings),
@@ -136,7 +150,8 @@ for (const course of LIST.courses) {
 
 	const byHole = new Map()
 	for (const h of holes) {
-		const n = parseInt(h.tags.ref, 10)
+		// The first number: '7', '7 - #2' or 'Black - 7'.
+		const n = Number(/\d+/.exec(h.tags.ref)?.[0])
 		if (!(n >= 1 && n <= 18) || byHole.has(n)) continue
 		// The green the hole line ends on: nearest to its last node.
 		const end = h.geometry.at(-1)
@@ -165,7 +180,8 @@ for (const course of LIST.courses) {
 		const otherGreens = greens.filter((o) => o !== gr).map((o) => ring(o.g, proj)).filter((p) => p.some(([x, y]) => Math.hypot(x, y) < AROUND + 20))
 		outHoles.push({
 			n,
-			...(h.tags.name ? { name: h.tags.name } : {}),
+			// Not "Stadium 4" or "Black 4": the game already shows the number.
+			...(h.tags.name && !/\d/.test(h.tags.name) ? { name: h.tags.name } : {}),
 			par: parseInt(h.tags.par, 10) || null,
 			// The green's centre: the origin of its local metres (for LiDAR).
 			at: [+gr.c.lat.toFixed(7), +gr.c.lon.toFixed(7)],
@@ -186,7 +202,6 @@ for (const course of LIST.courses) {
 	writeFileSync(dest, JSON.stringify({ attribution: ATTRIBUTION, holes: outHoles }))
 	console.log(`${course.id}: ${outHoles.length} holes, ${(readFileSync(dest).length / 1024).toFixed(0)} KB`)
 	const pars = outHoles.map((h) => h.par)
-	const { id, name, country, tags, stimp, lidar } = course
 	index.courses.push({ id, name, country, tags, stimp, lidar, holeCount: outHoles.length, par: pars.includes(null) ? null : pars.reduce((a, b) => a + b, 0) })
 }
 
