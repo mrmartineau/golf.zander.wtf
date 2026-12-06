@@ -74,13 +74,21 @@ function newToken() {
  * is lost, the server may have taken it anyway: `waitingToken` keeps it so
  * the device can check, and not lose the player.
  */
+let memo: string | null = null
 export function nextToken() {
-	let t = store.get(NEXT)
-	if (!t || !TOKEN.test(t)) store.set(NEXT, (t = newToken()))
+	let t = waitingToken()
+	if (!t || !TOKEN.test(t)) {
+		t = newToken()
+		// Storage blocked: keep it for this page, so a retry here can still check it.
+		memo = store.set(NEXT, t) ? null : t
+	}
 	return t
 }
-export const waitingToken = () => store.get(NEXT)
-export const clearNext = () => store.remove(NEXT)
+export const waitingToken = () => store.get(NEXT) ?? memo
+export function clearNext() {
+	store.remove(NEXT)
+	memo = null
+}
 
 /** The link that signs another device in. The token is in the fragment, which browsers never send to the server. */
 export const claimLink = (token: string) => `${location.origin}/claim#${token}`

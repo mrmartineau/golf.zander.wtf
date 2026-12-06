@@ -73,9 +73,11 @@ function PickName(props: { visitor: string }) {
 		setSending(true)
 		setFailed('')
 		try {
+			// The name as sent: the box can change while the request is out.
+			const n = name()
 			const token = nextToken()
-			const r = await fetch('/api/players', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: name(), visitor: props.visitor, token }) })
-			if (r.ok) return adopt({ name: name(), token })
+			const r = await fetch('/api/players', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: n, visitor: props.visitor, token }) })
+			if (r.ok) return adopt({ name: n, token })
 			// Taken, unless an earlier try with this token got the name and its reply was lost.
 			if (r.status === 409) {
 				if (!(await settle())) setFree(false)
@@ -150,8 +152,13 @@ function Signed(props: { player: Player }) {
 			// The old token is dead: an earlier try worked and its reply was lost, or another device made a new link.
 			if (r.status === 401) {
 				if (await settle()) return setRenew(null)
-				clearPlayer()
-				setPlayer(null)
+				// Another tab here may have made the new link: keep what it saved.
+				const now = loadPlayer()
+				if (now && now.token !== props.player.token) setPlayer(now)
+				else {
+					clearPlayer()
+					setPlayer(null)
+				}
 				return
 			}
 			throw new Error()
