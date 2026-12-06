@@ -16,6 +16,8 @@ export interface HoleData {
 	bunkers: Poly[]
 	fairway: Poly[]
 	water: Poly[]
+	/** Land inside water: the holes in OSM's lakes, like the island green at TPC Sawgrass 17. */
+	islands: Poly[]
 	woods: Poly[]
 	greens: Poly[]
 	trees: Pt[]
@@ -71,7 +73,7 @@ export function smoothPoly(poly: Poly): Poly {
 export function smoothHoles(holes: HoleData[]) {
 	for (const h of holes) {
 		h.outline = smoothPoly(h.outline)
-		for (const k of ['bunkers', 'fairway', 'water', 'woods', 'greens'] as const) h[k] = h[k].map((p) => smoothPoly(p))
+		for (const k of ['bunkers', 'fairway', 'water', 'islands', 'woods', 'greens'] as const) h[k] = h[k].map((p) => smoothPoly(p))
 	}
 }
 /** Heights in cm on a regular grid in local metres, row by row from (x0, y0). */
@@ -362,11 +364,16 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 	const edge = (x: number, y: number) => signedDist([x, y], hole.outline)
 	const boxed = (polys: Poly[]) => polys.map((p) => ({ p, b: bounds(p) }))
 	const bunkers = boxed(hole.bunkers)
-	// Water's dig only needs the distance within a metre of the edge.
-	const water = hole.water.map((p) => ({ p, b: bounds(p), d: bandDist(p, 1) }))
-	const fairway = boxed(hole.fairway)
 	const near = <T extends { b: ReturnType<typeof bounds> }>(polys: T[], x: number, y: number) =>
 		polys.filter(({ b }) => x > b.x0 - 2 && x < b.x1 + 2 && y > b.y0 - 2 && y < b.y1 + 2)
+	// Water's dig only needs the distance within a metre of the edge. An island
+	// cuts a hole in it: the distance to water less island is the larger one.
+	const islands = hole.islands.map((p) => ({ b: bounds(p), d: bandDist(p, 1) }))
+	const water = hole.water.map((p) => {
+		const d = bandDist(p, 1)
+		return { b: bounds(p), d: (x: number, y: number) => Math.max(d(x, y), ...near(islands, x, y).map((i) => -i.d(x, y))) }
+	})
+	const fairway = boxed(hole.fairway)
 	/** How deep the water beds are dug here. The deepest, not the sum, where two overlap. */
 	const dug = (x: number, y: number) => Math.max(0, ...near(water, x, y).map((w) => 0.6 * smooth(0.5, -1, w.d(x, y))))
 

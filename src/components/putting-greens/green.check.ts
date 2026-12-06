@@ -22,6 +22,16 @@ const courses: CourseData[] = index.courses.map((c) => {
 	assert.ok(Math.max(...s.map((p) => signedDist(p, sq))) < 3, 'stays near the mapped shape')
 	assert.deepEqual(smoothPoly([[0, 0], [1, 0]]), [[0, 0], [1, 0]], 'too few points: unchanged')
 }
+// An island in a lake is land; the lake round it is water and dug out.
+{
+	const sq = (r: number): [number, number][] => [[-r, -r], [r, -r], [r, r], [-r, r]]
+	const h = { n: 1, par: 3, area: 100, outline: sq(5), approach: [0, -30] as [number, number], bunkers: [], fairway: [], water: [sq(40)], islands: [sq(15)], woods: [], greens: [], trees: [] }
+	const s = makeSurface('test', h, 12, true)
+	assert.equal(s.lie(0, 0), 'green', 'green on the island')
+	assert.equal(s.lie(10, 0), 'rough', 'island ground is land')
+	assert.equal(s.lie(25, 0), 'water', 'lake round the island')
+	assert.ok(s.height(25, 0) < s.height(10, 0) - 0.5, 'lake dug, island not')
+}
 // bandDist matches signedDist, clamped to its band, on every water shape.
 for (const c of courses)
 	for (const h of c.holes)

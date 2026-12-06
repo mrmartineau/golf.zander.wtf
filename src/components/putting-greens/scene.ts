@@ -398,7 +398,14 @@ export class GreenScene {
 			ctx.stroke()
 			ctx.restore()
 		}
+		// Water, but not on its islands: clip to everything outside them.
+		ctx.save()
+		ctx.beginPath()
+		ctx.rect(-half, -half, WORLD, WORLD)
+		for (const i of h.islands) i.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)))
+		ctx.clip('evenodd')
 		for (const w of h.water) fill(w, PALETTE.water)
+		ctx.restore()
 
 		// Grain: per-pixel noise so nothing reads as flat colour.
 		ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -426,15 +433,18 @@ export class GreenScene {
 			// Clamp to the modelled square; sit at the lowest edge so it fills dips, not hillsides.
 			const w = raw.map(([x, y]) => [THREE.MathUtils.clamp(x, -lim, lim), THREE.MathUtils.clamp(y, -lim, lim)] as Pt)
 			const shape = new THREE.Shape(w.map(([x, y]) => new THREE.Vector2(x, y)))
+			for (const i of this.hole.islands) if (inside(i[0], raw)) shape.holes.push(new THREE.Path(i.map(([x, y]) => new THREE.Vector2(x, y))))
 			let geo: THREE.BufferGeometry = new THREE.ShapeGeometry(shape)
 			geo.rotateX(-Math.PI / 2)
 			let level = Math.min(...w.map(([x, y]) => this.surface.height(x, y))) - 0.05
 			// A stream runs downhill, so its water follows the ground, just under the
-			// banks. A pond stays level. A stream is narrow (2 × area / edge is about
-			// its width) or long for its area, like a creek mapped as an area.
+			// banks. A pond stays level. A stream is long for its area (a creek mapped
+			// as an area), or narrow (2 × area / edge is about its width) and at least
+			// 3 times as long as wide. A round pond scores 1 on that roundness.
 			const edge = w.reduce((s, [x, y], i) => s + Math.hypot(x - w[(i + 1) % w.length][0], y - w[(i + 1) % w.length][1]), 0)
 			const a = Math.abs(THREE.ShapeUtils.area(shape.getPoints()))
-			if ((2 * a) / edge < 4 || (4 * Math.PI * a) / edge ** 2 < 0.15) {
+			const round = (4 * Math.PI * a) / edge ** 2
+			if (round < 0.15 || ((2 * a) / edge < 4 && round < 0.6)) {
 				// Short triangles, so the water bends with the ground between the banks.
 				geo = new TessellateModifier(1.5, 16).modify(geo)
 				const pos = geo.attributes.position
@@ -465,7 +475,7 @@ export class GreenScene {
 			!h.greens.some((g) => signedDist(p, g) < clear) &&
 			!h.bunkers.some((b) => signedDist(p, b) < 2) &&
 			!h.fairway.some((f) => inside(p, f)) &&
-			!h.water.some((w) => inside(p, w))
+			this.surface.lie(p[0], p[1]) !== 'water'
 		const spots: Pt[] = h.trees.filter((p) => okSpot(p, 4))
 		for (const w of h.woods) {
 			// Some woods run for a kilometre; only scan the part inside the square.
