@@ -1,8 +1,8 @@
 {
 	"launch": "2027-01-01",
 	"cycles": [
-		["cypress-point","whistling-straits","pacific-dunes","chicago","pebble-beach","sawgrass","shinnecock","augusta","bethpage","oakmont","fishers-island","kiawah","sand-hills","pine-valley","merion","aronimink","pinehurst","riviera","ngla","winged-foot","birkdale"],
-		["pacific-dunes","merion","shinnecock","chicago","augusta","aronimink","bethpage","cypress-point","fishers-island","winged-foot","ngla","kiawah","sand-hills","sawgrass","birkdale","oakmont","whistling-straits","pine-valley","pinehurst","pebble-beach","riviera"],
-		["cypress-point","sawgrass","bethpage","augusta","pine-valley","pebble-beach","ngla","pinehurst","merion","sand-hills","whistling-straits","pacific-dunes","winged-foot","shinnecock","oakmont","kiawah","aronimink","birkdale","fishers-island","riviera","chicago"]
+		["kiawah","whistling-straits","cypress-point","pinehurst","pacific-dunes","oakmont","pine-valley","ngla","lytham","augusta","royal-liverpool","birkdale","ganton","sunningdale","fishers-island","bethpage","shinnecock","riviera","sawgrass","swinley-forest","winged-foot","aronimink","merion","royal-st-georges","sand-hills","chicago","pebble-beach"],
+		["pacific-dunes","kiawah","aronimink","winged-foot","swinley-forest","chicago","birkdale","royal-st-georges","pine-valley","merion","augusta","shinnecock","sawgrass","fishers-island","sand-hills","whistling-straits","riviera","ganton","pinehurst","lytham","pebble-beach","ngla","royal-liverpool","bethpage","oakmont","cypress-point","sunningdale"],
+		["fishers-island","whistling-straits","lytham","royal-liverpool","bethpage","ganton","augusta","sand-hills","sawgrass","aronimink","pinehurst","merion","oakmont","ngla","chicago","birkdale","cypress-point","winged-foot","riviera","royal-st-georges","pine-valley","sunningdale","shinnecock","pebble-beach","swinley-forest","pacific-dunes","kiawah"]
 	]
 }
