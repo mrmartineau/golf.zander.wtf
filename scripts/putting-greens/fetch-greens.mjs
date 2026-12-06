@@ -149,7 +149,22 @@ const clip = (poly, half = 100) => {
 			} else if (keep(a)) out.push(cut(a, b))
 		})
 	}
-	return out
+	return tidy(out)
+}
+// Clipping a shape that bends in and out of the square joins its pieces along
+// the edge, leaving repeated points and spikes that run out and back on one
+// line. Drop each point that repeats its neighbour or sits on a straight line
+// between its neighbours, until none do.
+const tidy = (p) => {
+	for (let i = 0; p.length > 3 && i < p.length; ) {
+		const [a, b, c] = [p[(i + p.length - 1) % p.length], p[i], p[(i + 1) % p.length]]
+		const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+		if (Math.abs(cross) < 1e-6) {
+			p = p.filter((_, k) => k !== i)
+			i = Math.max(0, i - 1)
+		} else i++
+	}
+	return p
 }
 // Points at most `step` metres apart, so a split lands near where the line
 // crosses an edge, and a segment that only passes through the square has
