@@ -75,9 +75,10 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
 - [x] Set stimp per course (a guess: tune after play-testing)
 
 ### Batch 2: Environment Agency (6)
-- [x] Check OSM: all 6 have 18 holes with greens. Sunningdale's OSM area
-      holds the Old and New courses: a `holes` filter picks the Old. Swinley
-      Forest has no par in OSM, which is right: the club has none
+- [x] Check OSM: all 6 have 18 holes with greens (and bunkers, fairways).
+      Sunningdale's OSM area holds the Old and New courses: a `holes` filter
+      picks the Old. Swinley Forest has no par in OSM, which is right: the
+      club has none
 - [x] Fetch greens and LiDAR, run the checks
 - [ ] Play-test each course
 - [x] Set stimp per course (a guess: tune after play-testing)
