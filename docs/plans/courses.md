@@ -61,8 +61,9 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
 - [x] Picker that scales to 30 courses: free play is grouped by country, and
       a search box matches the name, country and tags
 - [x] Per-course attribution (OSM plus LiDAR source) under the menu. The
-      index has each course's `lidar`; a new source needs its credit in
-      `SLOPES` (Putting.tsx), and `pnpm check` fails until it has one
+      index has each course's `lidar`. A new source goes in `LIDAR_SOURCES`
+      (green.ts), or `pnpm check` fails, and needs its credit in `SLOPES`
+      (Putting.tsx)
 
 ### Batch 1: USGS (17)
 - [ ] Check OSM has all 18 greens (and bunkers, fairways) for each; fix

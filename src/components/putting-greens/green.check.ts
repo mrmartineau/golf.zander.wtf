@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
@@ -19,8 +19,7 @@ for (const c of courses) {
 	const pars = c.holes.map((h) => h.par)
 	assert.equal(c.par, pars.includes(null) ? null : pars.reduce<number>((s, p) => s + p!, 0), `${c.id} par`)
 	assert.ok(c.tags.length && c.tags.every((t) => t in index.tags), `${c.id} tags`)
-	// A new LiDAR source needs its credit in Putting.tsx (SLOPES) before it goes here.
-	assert.ok(['usgs-3dep', 'ea'].includes(c.lidar), `${c.id} LiDAR source ${c.lidar} has no credit`)
+	assert.ok(LIDAR_SOURCES.includes(c.lidar), `${c.id}: LiDAR source ${c.lidar} isn't in LIDAR_SOURCES`)
 	const lidar = read(`./lidar/${c.id}.json`).holes as Record<string, LidarHole>
 	for (const h of c.holes) {
 		const gap = GAPS[c.id]?.includes(h.n)

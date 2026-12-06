@@ -43,6 +43,9 @@ export interface Grid {
 	z: number[]
 }
 /** A course in courses.json, the index. Its holes load from greens/<id>.json. */
+/** Where a course's slopes come from. Each needs its credit in `SLOPES` (Putting.tsx). */
+export const LIDAR_SOURCES = ['usgs-3dep', 'ea'] as const
+export type LidarSource = (typeof LIDAR_SOURCES)[number]
 export interface CourseInfo {
 	id: string
 	name: string
@@ -50,8 +53,7 @@ export interface CourseInfo {
 	/** Keys of the index's `tags`. The first is shown under the course name. */
 	tags: string[]
 	stimp: number
-	/** Where the slopes come from: `usgs-3dep` or `ea` (the Environment Agency). */
-	lidar: 'usgs-3dep' | 'ea'
+	lidar: LidarSource
 	holeCount: number
 	/** The real course's par, or null when OSM is missing a hole's par. */
 	par: number | null

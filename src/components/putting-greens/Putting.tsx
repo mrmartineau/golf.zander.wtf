@@ -2,7 +2,7 @@
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import index from './courses.json'
 import schedule from './schedule.json'
-import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, todaySomewhere, isChip, placeHole, RULES_VERSION, rng, HOLES, MAX_STROKES, yd } from './green'
+import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type LidarSource, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, todaySomewhere, isChip, placeHole, RULES_VERSION, rng, HOLES, MAX_STROKES, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
 import PlayerPanel, { lostToken, player } from './PlayerPanel'
@@ -17,7 +17,7 @@ const tagline = (c: CourseInfo) => TAGS[c.tags[0]] ?? c.country
 const byCountry = [...COURSES].sort((a, b) => a.country.localeCompare(b.country) || a.name.localeCompare(b.name))
 const findText = (c: CourseInfo) => [c.name, c.country, ...c.tags.map((t) => TAGS[t] ?? t)].join(' ').toLowerCase()
 // The credit for each LiDAR source, under the menu.
-const SLOPES: Record<CourseInfo['lidar'], () => JSX.Element> = {
+const SLOPES: Record<LidarSource, () => JSX.Element> = {
 	'usgs-3dep': () => (
 		<>
 			Slopes from <a href="https://www.usgs.gov/3d-elevation-program" target="_blank" rel="noopener">USGS 3DEP</a> LiDAR.
@@ -670,14 +670,14 @@ export default function Putting() {
 				<h2>Free play</h2>
 				<p class="pg-muted">Any course, a new 18-hole round with new pins.</p>
 				<input class="zui-input pg-find" type="search" placeholder="Find a course, country or tag" aria-label="Find a course" value={find()} onInput={(e) => setFind(e.currentTarget.value)} />
-				<For each={groups()} fallback={<p class="pg-muted">No course matches “{find().trim()}”.</p>}>
+				<For each={groups()} fallback={<p class="pg-muted" role="status">No course matches “{find().trim()}”.</p>}>
 					{([country, list]) => (
 						<>
-							<h3 class="pg-country">{country}</h3>
+							<h3 class="pg-country pg-muted">{country}</h3>
 							<div class="pg-courses">
 								<For each={list}>
 									{(c) => (
-										<button class="pg-course-btn" classList={{ 'is-on': day() == null && mode() === 'round' && c === course() }} type="button" onClick={() => guard(() => { newRound(COURSES.indexOf(c)); props.onPick() })}>
+										<button class="pg-course-btn" classList={{ 'is-on': day() == null && mode() === 'round' && c === course() }} type="button" onClick={() => guard(() => { setFind(''); newRound(COURSES.indexOf(c)); props.onPick() })}>
 											<strong>{c.name}</strong>
 											<span class="pg-muted">{tagline(c)}</span>
 										</button>
@@ -1003,7 +1003,7 @@ export default function Putting() {
 
 					<p class="pg-credit pg-muted">
 						Green shapes, bunkers and trees © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors.{' '}
-						{SLOPES[course().lidar]()}
+						{SLOPES[course().lidar]?.()}
 					</p>
 				</DialogBody>
 			</Dialog>
