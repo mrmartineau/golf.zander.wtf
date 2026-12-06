@@ -39,7 +39,8 @@ const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse
 const RING = MOBILE ? 56 : 44
 /** How far the camera swings round the green when it flies in or pulls out, in radians. */
 const CINE_SPIN = 1.1
-const REDUCED_MOTION = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
+/** Read when each move starts, so a change to the setting applies at once. */
+const REDUCED_MOTION = typeof matchMedia !== 'undefined' ? matchMedia('(prefers-reduced-motion: reduce)') : null
 
 // Grass, sand and water per course. Augusta's sand is famously white.
 const PALETTE = {
@@ -660,7 +661,7 @@ export class GreenScene {
 		this.cup.position.set(pin[0], this.surface.height(pin[0], pin[1]) + 0.002, -pin[1])
 		this.setBall(ball)
 		this.frameAddress(true)
-		if (this.top || REDUCED_MOTION) return
+		if (this.top || REDUCED_MOTION?.matches) return
 		// Fly in: from high over the green, swing round to behind the ball.
 		const to = this.view
 		this.view = this.wideView(to.yaw - CINE_SPIN)
@@ -873,6 +874,8 @@ export class GreenScene {
 
 	setTop(on: boolean) {
 		this.top = on
+		// No camera moves in top view: ease straight to it from where the move is now.
+		this.cine = null
 		this.frameAddress(false)
 	}
 
@@ -1518,7 +1521,7 @@ export class GreenScene {
 				this.sinking = 0
 				this.ball.visible = false
 				// Pull out: rise and keep turning the same way the fly-in did.
-				if (!this.top && !REDUCED_MOTION) this.flyTo(this.wideView(this.view.yaw + CINE_SPIN), 2.2)
+				if (!this.top && !REDUCED_MOTION?.matches) this.flyTo(this.wideView(this.view.yaw + CINE_SPIN), 2.2)
 				this.events.onRest('holed', this.pin)
 			}
 		}
