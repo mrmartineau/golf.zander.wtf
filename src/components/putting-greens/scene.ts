@@ -39,6 +39,7 @@ const MOBILE = typeof matchMedia !== 'undefined' && matchMedia('(pointer: coarse
 const RING = MOBILE ? 56 : 44
 /** How far the camera swings round the green when it flies in or pulls out, in radians. */
 const CINE_SPIN = 1.1
+const REDUCED_MOTION = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches
 
 // Grass, sand and water per course. Augusta's sand is famously white.
 const PALETTE = {
@@ -659,9 +660,10 @@ export class GreenScene {
 		this.cup.position.set(pin[0], this.surface.height(pin[0], pin[1]) + 0.002, -pin[1])
 		this.setBall(ball)
 		this.frameAddress(true)
+		if (this.top || REDUCED_MOTION) return
 		// Fly in: from high over the green, swing round to behind the ball.
 		const to = this.view
-		this.flyTo(this.wideView(to.yaw - CINE_SPIN), 0)
+		this.view = this.wideView(to.yaw - CINE_SPIN)
 		this.flyTo(to, 2.6)
 	}
 
@@ -670,13 +672,10 @@ export class GreenScene {
 		return { ...this.topView(), yaw, pitch: 0.7 }
 	}
 
-	/** Move the camera to `to` over `dur` seconds; 0 jumps there. */
+	/** Move the camera to `to` over `dur` seconds. */
 	private flyTo(to: Orbit, dur: number) {
 		this.goal = null
-		if (!dur || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-			this.view = to
-			this.cine = null
-		} else this.cine = { from: { ...this.view, target: this.view.target.clone() }, to, t: 0, dur }
+		this.cine = { from: { ...this.view, target: this.view.target.clone() }, to, t: 0, dur }
 		this.wake()
 	}
 
@@ -1362,6 +1361,8 @@ export class GreenScene {
 			if (!prev) return
 			const cur = { x: e.clientX, y: e.clientY }
 			pointers.set(e.pointerId, cur)
+			// A drag held from before the pull-out began takes the camera back.
+			if (mode === 'pinch' || mode === 'orbit') this.skipCine()
 			if (mode === 'pinch' && pointers.size === 2) {
 				const [a, b] = [...pointers.values()]
 				const m = mid()
@@ -1517,7 +1518,7 @@ export class GreenScene {
 				this.sinking = 0
 				this.ball.visible = false
 				// Pull out: rise and keep turning the same way the fly-in did.
-				if (!this.top) this.flyTo(this.wideView(this.view.yaw + CINE_SPIN), 2.2)
+				if (!this.top && !REDUCED_MOTION) this.flyTo(this.wideView(this.view.yaw + CINE_SPIN), 2.2)
 				this.events.onRest('holed', this.pin)
 			}
 		}
