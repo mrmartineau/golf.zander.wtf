@@ -44,8 +44,9 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
       `way/123` or `relation/456`, stimp, LiDAR source, tags)
 - [x] Replace `major` with `tags` (e.g. `major-2026`, `open-rota`, `links`)
       so the picker and real-world tie-ins can group courses
-- [ ] New APIs read courses from the index. Leave `/api/putting-scores`
-      on its hard-coded 4: it's v1's API now (see `v2.md`)
+- [x] New APIs read courses from the index. Leave `/api/putting-scores`
+      on its hard-coded 4: it's v1's API now (see `v2.md`). The daily API
+      reads `schedule.json`, which `schedule.ts` draws from the index
 - [x] `fetch-lidar.mjs`: pick the source from `courses.json`, not `courseId === 'birkdale'`
 - [x] `fetch-lidar.mjs` writes a `coverage` field per hole (`full`, `partial`,
       `none`) into the course's LiDAR file; `addLidar` only sets
@@ -57,8 +58,12 @@ St Andrews (Old), Muirfield, Carnoustie (Championship), Royal Dornoch
       places a pin and ball
 
 ### Course picker
-- [ ] Picker that scales to 30 courses: grouped by country or tag, searchable
-- [ ] Per-course attribution (OSM plus LiDAR source) in the footer or about
+- [x] Picker that scales to 30 courses: free play is grouped by country, and
+      a search box matches the name, country and tags
+- [x] Per-course attribution (OSM plus LiDAR source) under the menu. The
+      index has each course's `lidar`. A new source goes in `LIDAR_SOURCES`
+      (green.ts), or `pnpm check` fails, and needs its credit in `SLOPES`
+      (Putting.tsx)
 
 ### Batch 1: USGS (17)
 - [ ] Check OSM has all 18 greens (and bunkers, fairways) for each; fix

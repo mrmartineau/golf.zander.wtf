@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
@@ -12,13 +12,14 @@ const R = rng(1)
 // Holes whose LiDAR has known gaps, by course: they play on generated contours.
 const GAPS: Record<string, number[]> = {}
 
-// Every course: 18 holes, an index entry that matches its greens, tags the index knows, full LiDAR or a known gap.
+// Every course: 18 holes, an index entry that matches its greens, tags the index knows, a credited LiDAR source, full LiDAR or a known gap.
 for (const c of courses) {
 	assert.deepEqual(c.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), c.id)
 	assert.equal(c.holeCount, c.holes.length, `${c.id} hole count`)
 	const pars = c.holes.map((h) => h.par)
 	assert.equal(c.par, pars.includes(null) ? null : pars.reduce<number>((s, p) => s + p!, 0), `${c.id} par`)
 	assert.ok(c.tags.length && c.tags.every((t) => t in index.tags), `${c.id} tags`)
+	assert.ok(LIDAR_SOURCES.includes(c.lidar), `${c.id}: LiDAR source ${c.lidar} isn't in LIDAR_SOURCES`)
 	const lidar = read(`./lidar/${c.id}.json`).holes as Record<string, LidarHole>
 	for (const h of c.holes) {
 		const gap = GAPS[c.id]?.includes(h.n)
