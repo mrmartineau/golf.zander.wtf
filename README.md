@@ -5,8 +5,8 @@ Short Game: a 3D pitch-and-putt game (Solid + Three.js) on the real greens of th
 Each hole starts 10–20 m off the green: pitch it on, with random backspin, then
 putt out. A daily game: the same course and pins for everyone each day, with
 past days to play again. A daily player picks a username; a link or QR code
-signs them in on another device. Free play on any course, with a shared leaderboard
-per course.
+signs them in on another device. Each day has its own board: the first round
+finished on the day counts. Free play on any course.
 
 Formerly Putting Greens on lab.zander.wtf.
 
@@ -41,7 +41,9 @@ src/
   pages/claim.astro           Signs a device in as a daily player (noindex)
   pages/api/putting-scores.ts Per-course leaderboard API (D1, binding DB)
   pages/api/players*          Daily players: claim a name, sign in, new token
+  pages/api/daily*            Daily board: start token, post a round, the board
   lib/players.ts              Tokens and auth for the players API
+  lib/daily.ts                Signed start tokens for the daily board
 migrations/                   D1 schema for the leaderboards and players
 docs/plans/                   Plans for upcoming work
 scripts/putting-greens/       Data fetch scripts
@@ -67,6 +69,16 @@ pnpm exec wrangler d1 migrations apply golf-zander-wtf --local
 ```
 
 Apply to production with `--remote` before deploying a change that needs it.
+
+The daily board signs start tokens with the `DAILY_SECRET` Worker secret.
+Set it once in production, and in `.dev.vars` (git-ignored) for local dev:
+
+```sh
+openssl rand -hex 32 | pnpm exec wrangler secret put DAILY_SECRET
+printf 'DAILY_SECRET=%s\n' "$(openssl rand -hex 32)" > .dev.vars
+```
+
+Changing it voids the start tokens of rounds in play.
 
 ## Deploy
 

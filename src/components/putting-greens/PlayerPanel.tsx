@@ -25,6 +25,17 @@ async function settle() {
 }
 settle()
 
+/** The server no longer knows `token`: take a waiting token it has, or what another tab saved, or sign out. */
+export async function lostToken(token: string) {
+	if (await settle()) return
+	const now = loadPlayer()
+	if (now && now.token !== token) setPlayer(now)
+	else {
+		clearPlayer()
+		setPlayer(null)
+	}
+}
+
 const error = async (r: Response) => ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? 'Something went wrong. Try again.'
 
 /** Pick a username, or, once picked, sign in another device or make a new link. */
@@ -151,15 +162,8 @@ function Signed(props: { player: Player }) {
 			}
 			// The old token is dead: an earlier try worked and its reply was lost, or another device made a new link.
 			if (r.status === 401) {
-				if (await settle()) return setRenew(null)
-				// Another tab here may have made the new link: keep what it saved.
-				const now = loadPlayer()
-				if (now && now.token !== props.player.token) setPlayer(now)
-				else {
-					clearPlayer()
-					setPlayer(null)
-				}
-				return
+				await lostToken(props.player.token)
+				return setRenew(null)
 			}
 			throw new Error()
 		} catch {

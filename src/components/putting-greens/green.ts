@@ -58,8 +58,15 @@ export interface CourseData extends CourseInfo {
 	holes: HoleData[]
 }
 
-/** The game's rules: the leaderboard ranks rounds under the current rules apart (migrations/0002). */
-export const RULES_VERSION = 2
+/**
+ * The game's rules: boards rank rounds under the current rules apart.
+ * 1: putting only. 2: a pitch, then putting out (v1). 3: the daily, with
+ * seeded spin and lip-outs, on the daily board (migrations/0004).
+ */
+export const RULES_VERSION = 3
+/** A hole is picked up at this many strokes. */
+export const MAX_STROKES = 8
+export const HOLES = 18
 
 // The game runs in metres; distances show in yards, as golfers count them.
 export const yd = (m: number) => {
@@ -545,6 +552,16 @@ export interface Schedule {
 export function dayNumber(s: Schedule, date = new Date()) {
 	const [y, m, d] = s.launch.split('-').map(Number)
 	return Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(y, m - 1, d)) / 864e5) + 1
+}
+
+/**
+ * Whether a day is today somewhere on Earth (UTC−12 to UTC+14) at `at`. The
+ * daily board takes a round only then.
+ */
+export function todaySomewhere(s: Schedule, day: number, at = Date.now()) {
+	const [y, m, d] = s.launch.split('-').map(Number)
+	const midnight = Date.UTC(y, m - 1, d + day - 1)
+	return at >= midnight - 14 * 36e5 && at < midnight + 36 * 36e5
 }
 
 /** The round seed for a day: pins and starts come from it with the course and hole. */
