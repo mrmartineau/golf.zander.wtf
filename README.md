@@ -1,8 +1,9 @@
 # golf.zander.wtf
 
 Short Game: a 3D pitch-and-putt game (Solid + Three.js) on the real greens of
-21 top courses: the 2026 majors (Augusta National, Aronimink, Shinnecock Hills,
-Royal Birkdale) and 17 more in the US, from Pebble Beach to Pacific Dunes.
+27 top courses: the 2026 majors (Augusta National, Aronimink, Shinnecock Hills,
+Royal Birkdale), 17 more in the US, from Pebble Beach to Pacific Dunes, and 6
+more in England, from Royal St George's to Ganton.
 Each hole starts 10–20 m off the green: pitch it on, with random backspin, then
 putt out. A daily game: the same course and pins for everyone each day, with
 past days to play again. A daily player picks a username; a link or QR code

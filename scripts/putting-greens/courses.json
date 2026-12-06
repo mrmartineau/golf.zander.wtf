@@ -20,13 +20,18 @@
 		"oregon": "Oregon",
 		"pennsylvania": "Pennsylvania",
 		"south-carolina": "South Carolina",
-		"wisconsin": "Wisconsin"
+		"wisconsin": "Wisconsin",
+		"berkshire": "Berkshire",
+		"kent": "Kent",
+		"lancashire": "Lancashire",
+		"merseyside": "Merseyside",
+		"north-yorkshire": "North Yorkshire"
 	},
 	"courses": [
 		{ "id": "augusta", "name": "Augusta National", "country": "United States", "osm": "way/871993734", "stimp": 13, "lidar": "usgs-3dep", "tags": ["masters", "major-2026", "georgia"] },
 		{ "id": "aronimink", "name": "Aronimink", "country": "United States", "osm": "relation/9474270", "stimp": 12, "lidar": "usgs-3dep", "tags": ["pga-championship", "major-2026", "pennsylvania"] },
 		{ "id": "shinnecock", "name": "Shinnecock Hills", "country": "United States", "osm": "way/689056680", "stimp": 12, "lidar": "usgs-3dep", "tags": ["us-open", "major-2026", "new-york"] },
-		{ "id": "birkdale", "name": "Royal Birkdale", "country": "England", "osm": "way/25720345", "stimp": 11, "lidar": "ea", "tags": ["the-open", "major-2026", "open-rota", "links"] },
+		{ "id": "birkdale", "name": "Royal Birkdale", "country": "England", "osm": "way/25720345", "stimp": 11, "lidar": "ea", "tags": ["the-open", "major-2026", "open-rota", "links", "ryder-cup", "merseyside"] },
 		{ "id": "pebble-beach", "name": "Pebble Beach", "country": "United States", "osm": "relation/3741806", "stimp": 11, "lidar": "usgs-3dep", "tags": ["us-open", "pga-championship", "california"] },
 		{ "id": "cypress-point", "name": "Cypress Point", "country": "United States", "osm": "way/36435651", "stimp": 11, "lidar": "usgs-3dep", "tags": ["california"] },
 		{ "id": "pinehurst", "name": "Pinehurst No. 2", "country": "United States", "osm": "way/1358696570", "holes": { "tag": "ref", "match": "#2$" }, "stimp": 12, "lidar": "usgs-3dep", "tags": ["us-open", "pga-championship", "ryder-cup", "north-carolina"] },
@@ -43,6 +48,12 @@
 		{ "id": "whistling-straits", "name": "Whistling Straits", "country": "United States", "osm": "way/205111637", "holes": { "tag": "name", "match": "^(Outward Bound|Cross Country|O' Man|Glory|Snake|Gremlin's Ear|Shipwreck|On The Rocks|Down and Dirty|Voyageur|Sand Box|Pop Up|Cliff Hanger|Widow's Watch|Grand Strand|Endless Bite|Pinched Nerve|Dyeabolical)$" }, "stimp": 12, "lidar": "usgs-3dep", "tags": ["pga-championship", "ryder-cup", "wisconsin"] },
 		{ "id": "kiawah", "name": "Kiawah Island Ocean Course", "country": "United States", "osm": "relation/17647608", "stimp": 12, "lidar": "usgs-3dep", "tags": ["pga-championship", "ryder-cup", "south-carolina"] },
 		{ "id": "sawgrass", "name": "TPC Sawgrass Stadium", "country": "United States", "osm": "relation/1783123", "holes": { "tag": "name", "match": "^Stadium " }, "stimp": 13, "lidar": "usgs-3dep", "tags": ["players", "florida"] },
-		{ "id": "pacific-dunes", "name": "Pacific Dunes", "country": "United States", "osm": "way/362513477", "holes": { "tag": "name", "match": "^Pacific Dunes " }, "stimp": 10, "lidar": "usgs-3dep", "tags": ["oregon"] }
+		{ "id": "pacific-dunes", "name": "Pacific Dunes", "country": "United States", "osm": "way/362513477", "holes": { "tag": "name", "match": "^Pacific Dunes " }, "stimp": 10, "lidar": "usgs-3dep", "tags": ["oregon"] },
+		{ "id": "sunningdale", "name": "Sunningdale Old", "country": "England", "osm": "relation/15410213", "holes": { "tag": "golf:course:name", "match": "Old" }, "stimp": 10, "lidar": "ea", "tags": ["berkshire"] },
+		{ "id": "royal-st-georges", "name": "Royal St George's", "country": "England", "osm": "way/24494194", "stimp": 11, "lidar": "ea", "tags": ["the-open", "open-rota", "links", "kent"] },
+		{ "id": "royal-liverpool", "name": "Royal Liverpool", "country": "England", "osm": "way/155010530", "stimp": 11, "lidar": "ea", "tags": ["the-open", "open-rota", "links", "merseyside"] },
+		{ "id": "lytham", "name": "Royal Lytham & St Annes", "country": "England", "osm": "way/6084940", "stimp": 11, "lidar": "ea", "tags": ["the-open", "open-rota", "links", "ryder-cup", "lancashire"] },
+		{ "id": "swinley-forest", "name": "Swinley Forest", "country": "England", "osm": "way/179307558", "stimp": 10, "lidar": "ea", "tags": ["berkshire"] },
+		{ "id": "ganton", "name": "Ganton", "country": "England", "osm": "way/175969330", "stimp": 10, "lidar": "ea", "tags": ["ryder-cup", "north-yorkshire"] }
 	]
 }
