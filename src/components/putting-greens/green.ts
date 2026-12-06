@@ -168,6 +168,35 @@ export function signedDist(p: Pt, poly: Poly) {
 	}
 	return inside(p, poly) ? -d : d
 }
+/**
+ * signedDist for one polygon, asked many times: exact within `band` metres of
+ * the edge, ±band past that. Edges are filed in 2 m rows, so a query reads
+ * one row, not every edge: a smoothed lake has hundreds of points.
+ */
+export function bandDist(poly: Poly, band: number) {
+	const ROW = 2
+	const rows = new Map<number, number[]>()
+	for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+		const lo = Math.min(poly[i][1], poly[j][1]) - band
+		const hi = Math.max(poly[i][1], poly[j][1]) + band
+		for (let r = Math.floor(lo / ROW); r <= Math.floor(hi / ROW); r++) {
+			const row = rows.get(r)
+			if (row) row.push(i)
+			else rows.set(r, [i])
+		}
+	}
+	return (x: number, y: number) => {
+		let d = band
+		let c = false
+		for (const i of rows.get(Math.floor(y / ROW)) ?? []) {
+			const [xi, yi] = poly[i]
+			const [xj, yj] = poly[(i || poly.length) - 1]
+			if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c
+			d = Math.min(d, segDist(x, y, xj, yj, xi, yi))
+		}
+		return c ? -d : d
+	}
+}
 export function bounds(poly: Poly) {
 	let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
 	for (const [x, y] of poly) {
@@ -333,12 +362,13 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 	const edge = (x: number, y: number) => signedDist([x, y], hole.outline)
 	const boxed = (polys: Poly[]) => polys.map((p) => ({ p, b: bounds(p) }))
 	const bunkers = boxed(hole.bunkers)
-	const water = boxed(hole.water)
+	// Water's dig only needs the distance within a metre of the edge.
+	const water = hole.water.map((p) => ({ p, b: bounds(p), d: bandDist(p, 1) }))
 	const fairway = boxed(hole.fairway)
-	const near = (polys: { p: Poly; b: ReturnType<typeof bounds> }[], x: number, y: number) =>
-		polys.filter(({ b }) => x > b.x0 - 2 && x < b.x1 + 2 && y > b.y0 - 2 && y < b.y1 + 2).map(({ p }) => p)
+	const near = <T extends { b: ReturnType<typeof bounds> }>(polys: T[], x: number, y: number) =>
+		polys.filter(({ b }) => x > b.x0 - 2 && x < b.x1 + 2 && y > b.y0 - 2 && y < b.y1 + 2)
 	/** How deep the water beds are dug here. The deepest, not the sum, where two overlap. */
-	const dug = (x: number, y: number) => Math.max(0, ...near(water, x, y).map((w) => 0.6 * smooth(0.5, -1, signedDist([x, y], w))))
+	const dug = (x: number, y: number) => Math.max(0, ...near(water, x, y).map((w) => 0.6 * smooth(0.5, -1, w.d(x, y))))
 
 	const lidar = flat ? undefined : hole.lidar
 	/** Surveyed ground: the 1 m grid near the green, the 4 m grid past it. */
@@ -375,7 +405,7 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 			// Flat again at the map's edge, so it meets the far ground.
 			h += (hh / 3) * hillAmp * smooth(10, 30, e) * smooth(WORLD / 2 - 4, WORLD / 2 - 18, Math.max(Math.abs(x), Math.abs(y)))
 		}
-		for (const b of near(bunkers, x, y)) {
+		for (const { p: b } of near(bunkers, x, y)) {
 			const d = signedDist([x, y], b)
 			h += 0.1 * smooth(1.5, 0.2, d) * smooth(-0.6, 0.2, d) // lip
 			h -= 0.55 * smooth(0.2, -1.4, d)
@@ -388,10 +418,10 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 		const p: Pt = [x, y]
 		const e = edge(x, y)
 		if (e <= 0) return 'green'
-		for (const w of near(water, x, y)) if (inside(p, w)) return 'water'
-		for (const b of near(bunkers, x, y)) if (inside(p, b)) return 'bunker'
+		for (const w of near(water, x, y)) if (w.d(x, y) < 0) return 'water'
+		for (const { p: b } of near(bunkers, x, y)) if (inside(p, b)) return 'bunker'
 		if (e < 1.5) return 'fringe'
-		for (const f of near(fairway, x, y)) if (inside(p, f)) return 'fairway'
+		for (const { p: f } of near(fairway, x, y)) if (inside(p, f)) return 'fairway'
 		return 'rough'
 	}
 

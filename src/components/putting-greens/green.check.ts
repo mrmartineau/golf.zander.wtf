@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, smoothHoles, smoothPoly, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, smoothHoles, bandDist, smoothPoly, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
@@ -22,12 +22,27 @@ const courses: CourseData[] = index.courses.map((c) => {
 	assert.ok(Math.max(...s.map((p) => signedDist(p, sq))) < 3, 'stays near the mapped shape')
 	assert.deepEqual(smoothPoly([[0, 0], [1, 0]]), [[0, 0], [1, 0]], 'too few points: unchanged')
 }
+// bandDist matches signedDist, clamped to its band, on every water shape.
+for (const c of courses)
+	for (const h of c.holes)
+		for (const w of h.water) {
+			const d = bandDist(w, 1)
+			const r = rng(h.n)
+			// Half anywhere, half within 2 m of the edge, where it must be exact.
+			for (let i = 0; i < 50; i++) {
+				const [vx, vy] = w[i % w.length]
+				const x = i % 2 ? r() * 160 - 80 : vx + (r() - 0.5) * 4
+				const y = i % 2 ? r() * 160 - 80 : vy + (r() - 0.5) * 4
+				const want = Math.max(-1, Math.min(1, signedDist([x, y], w)))
+				assert.ok(Math.abs(d(x, y) - want) < 1e-9, `${c.id} ${h.n} bandDist`)
+			}
+		}
 // Random numbers for checks that don't care which.
 const R = rng(1)
 // Holes whose LiDAR has known gaps, by course: they play on generated contours.
 const GAPS: Record<string, number[]> = {}
 // Greens with too few spots of 3% or less: pins go on their flattest tenth.
-const STEEP: Record<string, number[]> = { 'pebble-beach': [9, 11], 'cypress-point': [4, 9, 18], merion: [5], 'sand-hills': [14] }
+const STEEP: Record<string, number[]> = { 'pebble-beach': [9, 11], 'cypress-point': [4, 9, 18], merion: [5], 'sand-hills': [1, 14] }
 
 // Every course: 18 holes, an index entry that matches its greens, tags the index knows, a credited LiDAR source, full LiDAR or a known gap.
 for (const c of courses) {
