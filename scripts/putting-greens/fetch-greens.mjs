@@ -186,8 +186,8 @@ for (const course of LIST.courses) {
 	writeFileSync(dest, JSON.stringify({ attribution: ATTRIBUTION, holes: outHoles }))
 	console.log(`${course.id}: ${outHoles.length} holes, ${(readFileSync(dest).length / 1024).toFixed(0)} KB`)
 	const pars = outHoles.map((h) => h.par)
-	const { id, name, country, tags, stimp } = course
-	index.courses.push({ id, name, country, tags, stimp, holeCount: outHoles.length, par: pars.includes(null) ? null : pars.reduce((a, b) => a + b, 0) })
+	const { id, name, country, tags, stimp, lidar } = course
+	index.courses.push({ id, name, country, tags, stimp, lidar, holeCount: outHoles.length, par: pars.includes(null) ? null : pars.reduce((a, b) => a + b, 0) })
 }
 
 writeFileSync(new URL('courses.json', GAME), JSON.stringify(index))

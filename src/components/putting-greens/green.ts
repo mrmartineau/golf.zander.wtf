@@ -50,6 +50,8 @@ export interface CourseInfo {
 	/** Keys of the index's `tags`. The first is shown under the course name. */
 	tags: string[]
 	stimp: number
+	/** Where the slopes come from: `usgs-3dep` or `ea` (the Environment Agency). */
+	lidar: 'usgs-3dep' | 'ea'
 	holeCount: number
 	/** The real course's par, or null when OSM is missing a hole's par. */
 	par: number | null

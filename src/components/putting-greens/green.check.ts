@@ -12,13 +12,15 @@ const R = rng(1)
 // Holes whose LiDAR has known gaps, by course: they play on generated contours.
 const GAPS: Record<string, number[]> = {}
 
-// Every course: 18 holes, an index entry that matches its greens, tags the index knows, full LiDAR or a known gap.
+// Every course: 18 holes, an index entry that matches its greens, tags the index knows, a credited LiDAR source, full LiDAR or a known gap.
 for (const c of courses) {
 	assert.deepEqual(c.holes.map((h) => h.n), Array.from({ length: 18 }, (_, i) => i + 1), c.id)
 	assert.equal(c.holeCount, c.holes.length, `${c.id} hole count`)
 	const pars = c.holes.map((h) => h.par)
 	assert.equal(c.par, pars.includes(null) ? null : pars.reduce<number>((s, p) => s + p!, 0), `${c.id} par`)
 	assert.ok(c.tags.length && c.tags.every((t) => t in index.tags), `${c.id} tags`)
+	// A new LiDAR source needs its credit in Putting.tsx (SLOPES) before it goes here.
+	assert.ok(['usgs-3dep', 'ea'].includes(c.lidar), `${c.id} LiDAR source ${c.lidar} has no credit`)
 	const lidar = read(`./lidar/${c.id}.json`).holes as Record<string, LidarHole>
 	for (const h of c.holes) {
 		const gap = GAPS[c.id]?.includes(h.n)
