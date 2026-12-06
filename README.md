@@ -90,3 +90,32 @@ Changing it voids the start tokens of rounds in play.
 GitHub Actions (`.github/workflows/deploy.yml`) deploys the `golf-zander-wtf`
 Worker on push to `main`, and uploads a preview for each PR. It needs the
 `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` repo secrets.
+
+## Test v2 before launch
+
+The daily game is off until `launch` in `schedule.json`. To play it for a few
+days before launch, use a preview that is never merged:
+
+1. Make a test branch from `next`.
+2. On that branch only, set `launch` to tomorrow.
+3. Open it as a draft PR into `next`. Never merge it. CI comments with the
+   preview URL; share it with testers.
+
+The preview is the same Worker, so it uses the production database and
+secrets. Before the first preview, apply the migrations and set
+`DAILY_SECRET` in production (see above). Both are safe for the live site.
+
+```sh
+pnpm exec wrangler d1 migrations apply golf-zander-wtf --remote
+```
+
+Test rounds go into the real `daily_rounds` table, and test day 1 would block
+the real day 1. On launch day, close the draft PR, then clear the test rounds
+before `next` merges into `main`:
+
+```sh
+pnpm exec wrangler d1 execute golf-zander-wtf --remote --command "DELETE FROM daily_rounds"
+```
+
+Test usernames in `players` can stay. Never put the test `launch` date on
+`next` itself, or it ships.
