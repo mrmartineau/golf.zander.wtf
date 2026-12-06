@@ -2,11 +2,26 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readdirSync, readFileSync } from 'node:fs'
-import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, speedFor, step, stimpDecel } from './green.ts'
+import { type Ball, type CourseData, type CourseInfo, type LidarHole, type Schedule, type Shot, addLidar, chipFor, courseForDay, dayNumber, LIDAR_SOURCES, daySeed, todaySomewhere, type Roll, startedCycles, strike, strokeRand, makeSurface, placeHole, rng, sampleGrid, signedDist, simulate, slope, smoothHoles, smoothPoly, speedFor, step, stimpDecel } from './green.ts'
 
 const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'))
 const index = read('./courses.json') as { tags: Record<string, string>; courses: CourseInfo[] }
-const courses: CourseData[] = index.courses.map((c) => ({ ...c, holes: read(`./greens/${c.id}.json`).holes }))
+// Smoothed as the game smooths them in loadCourse, so the checks play the same shapes.
+const courses: CourseData[] = index.courses.map((c) => {
+	const holes = read(`./greens/${c.id}.json`).holes
+	smoothHoles(holes)
+	return { ...c, holes }
+})
+// Smoothing keeps every mapped point, adds points between them, and bends the edges.
+{
+	const sq: [number, number][] = [[0, 0], [20, 0], [20, 20], [0, 20]]
+	const s = smoothPoly(sq)
+	assert.equal(s.length, 4 * 8, 'at most 8 points an edge')
+	for (const p of sq) assert.ok(s.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-9), 'mapped point kept')
+	assert.ok(signedDist([10, 0], s) < -0.5, 'edge bends')
+	assert.ok(Math.max(...s.map((p) => signedDist(p, sq))) < 3, 'stays near the mapped shape')
+	assert.deepEqual(smoothPoly([[0, 0], [1, 0]]), [[0, 0], [1, 0]], 'too few points: unchanged')
+}
 // Random numbers for checks that don't care which.
 const R = rng(1)
 // Holes whose LiDAR has known gaps, by course: they play on generated contours.

@@ -7,6 +7,7 @@
  */
 import * as THREE from 'three'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
+import { TessellateModifier } from 'three/examples/jsm/modifiers/TessellateModifier.js'
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import {
 	BALL_R,
@@ -425,9 +426,21 @@ export class GreenScene {
 			// Clamp to the modelled square; sit at the lowest edge so it fills dips, not hillsides.
 			const w = raw.map(([x, y]) => [THREE.MathUtils.clamp(x, -lim, lim), THREE.MathUtils.clamp(y, -lim, lim)] as Pt)
 			const shape = new THREE.Shape(w.map(([x, y]) => new THREE.Vector2(x, y)))
-			const geo = new THREE.ShapeGeometry(shape)
+			let geo: THREE.BufferGeometry = new THREE.ShapeGeometry(shape)
 			geo.rotateX(-Math.PI / 2)
-			const level = Math.min(...w.map(([x, y]) => this.surface.height(x, y))) - 0.05
+			let level = Math.min(...w.map(([x, y]) => this.surface.height(x, y))) - 0.05
+			// A stream (long and thin: area small for its length) runs downhill, so its
+			// water follows the ground, just under the banks. A pond stays level.
+			const edge = w.reduce((s, [x, y], i) => s + Math.hypot(x - w[(i + 1) % w.length][0], y - w[(i + 1) % w.length][1]), 0)
+			if ((4 * Math.PI * Math.abs(THREE.ShapeUtils.area(shape.getPoints()))) / edge ** 2 < 0.15) {
+				// Short triangles, so the water bends with the ground between the banks.
+				geo = new TessellateModifier(1.5, 8).modify(geo)
+				const pos = geo.attributes.position
+				// Just under the banks (dug 0.16 m at the water's edge), well over the bed.
+				for (let i = 0; i < pos.count; i++) pos.setY(i, this.surface.height(pos.getX(i), -pos.getZ(i), true) - 0.2)
+				geo.computeVertexNormals()
+				level = 0
+			}
 			const mesh = new THREE.Mesh(
 				geo,
 				new THREE.MeshStandardMaterial({ color: '#2a5966', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.9 }),

@@ -2,7 +2,7 @@
 import { For, type JSX, Show, createEffect, createMemo, createSignal, on, onCleanup, onMount } from 'solid-js'
 import index from './courses.json'
 import schedule from './schedule.json'
-import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type LidarSource, type Pt, type Schedule, type Shot, addLidar, courseForDay, dayNumber, daySeed, hash, todaySomewhere, isChip, placeHole, RULES_VERSION, rng, HOLES, MAX_STROKES, yd } from './green'
+import { type CourseData, type CourseInfo, type HoleData, type LidarHole, type LidarSource, type Pt, type Schedule, type Shot, addLidar, smoothHoles, courseForDay, dayNumber, daySeed, hash, todaySomewhere, isChip, placeHole, RULES_VERSION, rng, HOLES, MAX_STROKES, yd } from './green'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger, Dialog, DialogBody, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Popover } from '@mrmartineau/zui/solid'
 import Minimap from './Minimap'
 import PlayerPanel, { lostToken, player } from './PlayerPanel'
@@ -41,6 +41,7 @@ function loadCourse(c: CourseInfo) {
 				LIDAR[`./lidar/${c.id}.json`]?.(),
 			])
 			addLidar(holes, lidar?.holes)
+			smoothHoles(holes)
 			return { ...c, holes }
 		})()
 		// A failed load is tried again next time.

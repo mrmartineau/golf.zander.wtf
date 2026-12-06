@@ -62,6 +62,7 @@ way(area.c)[golf=green]->.g;
   way(around.g:${AROUND + 15})[landuse=forest];
   way(around.g:${AROUND + 15})[golf=water_hazard];
   way(around.g:${AROUND + 15})[golf=lateral_water_hazard];
+  way(around.g:${AROUND + 15})[waterway~"^(stream|river|brook|ditch|drain|canal)$"];
 );
 out geom;`
 	const data = await overpass(q)
@@ -115,6 +116,34 @@ const ring = (geom, proj, tol = 0.3) => {
 	const s = simplify([...p, p[0]], tol).slice(0, -1)
 	return s.length >= 3 ? s : p
 }
+// A stream line as a strip of water: each point pushed half the width to either side.
+// ponytail: square ends and no mitre limit; a sharp bend pinches. Fine for creeks.
+const strip = (pts, width) => {
+	const side = pts.map((p, i) => {
+		const a = pts[Math.max(i - 1, 0)], b = pts[Math.min(i + 1, pts.length - 1)]
+		const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1
+		return [((a[1] - b[1]) / len) * width / 2, ((b[0] - a[0]) / len) * width / 2]
+	})
+	const r = (v) => +v.toFixed(2)
+	return [...pts.map((p, i) => [r(p[0] + side[i][0]), r(p[1] + side[i][1])]), ...pts.map((p, i) => [r(p[0] - side[i][0]), r(p[1] - side[i][1])]).reverse()]
+}
+// The parts of a line inside the game's square (160 m, plus a little), each with
+// one point past the edge so it runs off the map. A creek can run for a kilometre.
+const runs = (pts, half = 85) => {
+	const out = []
+	let run = null
+	pts.forEach((p, i) => {
+		if (Math.abs(p[0]) < half && Math.abs(p[1]) < half) {
+			if (!run) out.push((run = i ? [pts[i - 1]] : []))
+			run.push(p)
+		} else if (run) {
+			run.push(p)
+			run = null
+		}
+	})
+	return out.filter((r) => r.length > 1)
+}
+const STREAM_WIDTH = { river: 8, canal: 6 } // metres, when OSM has no width tag; else 2.5
 // Polygons of a way or (outer members of) a relation, as lat/lon rings.
 const rings = (e) =>
 	e.type === 'way' ? [e.geometry] : (e.members ?? []).filter((m) => m.role !== 'inner' && m.geometry).map((m) => m.geometry)
@@ -147,6 +176,8 @@ for (const course of LIST.courses) {
 		woods: elements.filter((e) => tag(e, 'natural', 'wood') || tag(e, 'landuse', 'forest') || tag(e, 'natural', 'scrub')).flatMap(rings),
 	}
 	const trees = elements.filter((e) => e.type === 'node' && tag(e, 'natural', 'tree'))
+	// Not culverts: a stream in a pipe under the course.
+	const streams = elements.filter((e) => e.type === 'way' && e.tags?.waterway && !e.tags.tunnel && e.geometry?.length > 1)
 
 	const byHole = new Map()
 	for (const h of holes) {
@@ -190,7 +221,12 @@ for (const course of LIST.courses) {
 			approach: [+(from[0]).toFixed(1), +(from[1]).toFixed(1)],
 			bunkers: near(extra.bunker, 0.4),
 			fairway: near(extra.fairway, 0.8),
-			water: near(extra.water, 0.8),
+			water: [
+				...near(extra.water, 0.8),
+				...streams.flatMap((e) =>
+					runs(e.geometry.map(proj)).map((line) => strip(simplify(line, 0.3), parseFloat(e.tags.width) || STREAM_WIDTH[e.tags.waterway] || 2.5)),
+				),
+			],
 			woods: near(extra.woods, 1),
 			greens: otherGreens,
 			trees: trees.map(proj).filter(([x, y]) => Math.hypot(x, y) < AROUND + 15),

@@ -33,6 +33,47 @@ export function addLidar(holes: HoleData[], lidar: Record<string, LidarHole> | u
 		if (l?.coverage === 'full') h.lidar = { fine: l.fine, coarse: l.coarse }
 	}
 }
+/**
+ * A closed curve through a polygon's points (centripetal Catmull–Rom). OSM
+ * maps a bunker with a dozen points, and straight lines between them show.
+ * The curve keeps every mapped point, bends along each edge, and never loops.
+ * About a point a metre, at most 8 an edge.
+ */
+export function smoothPoly(poly: Poly): Poly {
+	const p = poly.filter(([x, y], i) => {
+		const [px, py] = poly[(i + poly.length - 1) % poly.length]
+		return Math.hypot(x - px, y - py) > 1e-3
+	})
+	if (p.length < 3) return poly
+	const out: Poly = []
+	const n = p.length
+	for (let i = 0; i < n; i++) {
+		const [p0, p1, p2, p3] = [p[(i + n - 1) % n], p[i], p[(i + 1) % n], p[(i + 2) % n]]
+		const t1 = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]) ** 0.5
+		const t2 = t1 + Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) ** 0.5
+		const t3 = t2 + Math.hypot(p3[0] - p2[0], p3[1] - p2[1]) ** 0.5
+		const lerp = (a: Pt, b: Pt, ta: number, tb: number, t: number): Pt => {
+			const k = (t - ta) / (tb - ta)
+			return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]
+		}
+		const steps = Math.min(8, Math.max(1, Math.ceil(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]))))
+		for (let s = 0; s < steps; s++) {
+			const t = t1 + ((t2 - t1) * s) / steps
+			const a1 = lerp(p0, p1, 0, t1, t)
+			const a2 = lerp(p1, p2, t1, t2, t)
+			const a3 = lerp(p2, p3, t2, t3, t)
+			out.push(lerp(lerp(a1, a2, 0, t2, t), lerp(a2, a3, t1, t3, t), t1, t2, t))
+		}
+	}
+	return out
+}
+/** Smooth every shape of every hole once, before play, so the physics and the paint use the same shapes. */
+export function smoothHoles(holes: HoleData[]) {
+	for (const h of holes) {
+		h.outline = smoothPoly(h.outline)
+		for (const k of ['bunkers', 'fairway', 'water', 'woods', 'greens'] as const) h[k] = h[k].map((p) => smoothPoly(p))
+	}
+}
 /** Heights in cm on a regular grid in local metres, row by row from (x0, y0). */
 export interface Grid {
 	x0: number
@@ -232,7 +273,8 @@ export function placeHole(outline: Poly, rand: () => number, surface?: Surface, 
 // --- surface -----------------------------------------------------------------
 export type Lie = 'green' | 'fringe' | 'fairway' | 'rough' | 'bunker' | 'water'
 export interface Surface {
-	height(x: number, y: number): number
+	/** dry: the ground before water beds are dug, for the top of a stream's water. */
+	height(x: number, y: number, dry?: boolean): number
 	lie(x: number, y: number): Lie
 	/** Distance past the green's edge (negative on the green). */
 	edge(x: number, y: number): number
@@ -298,7 +340,7 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 
 	const lidar = flat ? undefined : hole.lidar
 	/** Surveyed ground: the 1 m grid near the green, the 4 m grid past it. */
-	function surveyed(x: number, y: number) {
+	function surveyed(x: number, y: number, dry = false) {
 		const { fine, coarse } = lidar!
 		// How far inside the fine grid's box, in metres; blend over its outer 3 m.
 		const inBox = Math.min(x - fine.x0, fine.x0 + (fine.w - 1) * fine.step - x, y - fine.y0, fine.y0 + (fine.h - 1) * fine.step - y)
@@ -308,12 +350,12 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 		// Down to the far ground's level at the map's edge, so it meets the far ring.
 		// ponytail: a steep bank where the real ground is far above or below -0.35.
 		h = -0.35 + (h + 0.35) * smooth(WORLD / 2, WORLD / 2 - 14, Math.max(Math.abs(x), Math.abs(y)))
-		for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
+		if (!dry) for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
 		return h
 	}
 
-	function height(x: number, y: number) {
-		if (lidar) return surveyed(x, y)
+	function height(x: number, y: number, dry = false) {
+		if (lidar) return surveyed(x, y, dry)
 		const e = edge(x, y)
 		let h = tx * x + ty * y
 		for (const b of bumps) h += b.a * Math.exp(-((x - b.x) ** 2 + (y - b.y) ** 2) / (2 * b.s2))
@@ -336,7 +378,7 @@ export function makeSurface(courseId: string, hole: HoleData, stimp: number, fla
 			h += 0.1 * smooth(1.5, 0.2, d) * smooth(-0.6, 0.2, d) // lip
 			h -= 0.55 * smooth(0.2, -1.4, d)
 		}
-		for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
+		if (!dry) for (const w of near(water, x, y)) h -= 0.6 * smooth(0.5, -1, signedDist([x, y], w))
 		return h
 	}
 
